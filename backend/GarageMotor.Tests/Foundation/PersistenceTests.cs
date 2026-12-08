@@ -90,7 +90,8 @@ public sealed class PersistenceTests
     [Trait("Category", "Integration")]
     public async Task InitialGarageReceiptIsActorScopedBeforeGarageIdExists()
     {
-        await using var dataSource = RealEnvironment.CreateDataSource();
+        // Tabela sintética temporária: a role runtime não recebe TEMP por menor privilégio.
+        await using var dataSource = RealEnvironment.CreateMigrationDataSource();
         await using var connection = await dataSource.OpenConnectionAsync();
         await ExecuteAsync(
             connection,

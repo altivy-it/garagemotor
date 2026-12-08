@@ -58,7 +58,7 @@ function Invoke-ContainerCommand {
         [string]$Component,
         [string]$WorkingDirectory,
         [string[]]$CommandArguments,
-        [string]$Network,
+        [string[]]$Network = @(),
         [switch]$UseSecretFile,
         [switch]$NuGetCache,
         [switch]$SharedGateway
@@ -68,8 +68,8 @@ function Invoke-ContainerCommand {
         "run", "--rm", "--pull=missing", "--platform", $containerPlatform,
         "--user", "0:0", "-v", "${repositoryRoot}:/workspace:Z"
     )
-    if ($Network) {
-        $runArguments += @("--network", $Network)
+    foreach ($networkName in $Network) {
+        $runArguments += @("--network", $networkName)
     }
     if ($NuGetCache) {
         $runArguments += @("-v", "garagemotor-nuget-cache:/root/.nuget/packages")
@@ -78,11 +78,12 @@ function Invoke-ContainerCommand {
         $runArguments += @("--env-file", $secretPath)
     }
     if ($SharedGateway) {
-        $caPath = [System.IO.Path]::GetFullPath((Join-Path $HOME ".microsoft/usersecrets/Altivy.Identity/certs/rootCA.pem"))
-        if (-not (Test-Path -LiteralPath $caPath -PathType Leaf)) {
-            throw "CA pública da plataforma compartilhada indisponível; nenhum bypass TLS permitido."
+        $gatewayContainers = @(& $Engine ps --filter "label=com.docker.compose.project=altivy-identity" --filter "label=com.docker.compose.service=gateway" --format '{{.Names}}' 2>$null | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+        if ($LASTEXITCODE -ne 0 -or $gatewayContainers.Count -ne 1) {
+            throw "Gateway compartilhado não pôde ser identificado de forma única."
         }
-        $gatewayAddress = & $Engine inspect --format '{{(index .NetworkSettings.Networks "identity-global").IPAddress}}' altivy-identity-gateway 2>$null
+        $caPath = Get-SharedGatewayCaPath -GatewayContainer $gatewayContainers[0]
+        $gatewayAddress = & $Engine inspect --format '{{(index .NetworkSettings.Networks "identity-global").IPAddress}}' $gatewayContainers[0] 2>$null
         $parsedAddress = $null
         if ($LASTEXITCODE -ne 0 -or -not [System.Net.IPAddress]::TryParse("$gatewayAddress".Trim(), [ref]$parsedAddress) -or $parsedAddress.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork) {
             throw "IPv4 público da rede do gateway indisponível."
@@ -100,6 +101,40 @@ function Invoke-ContainerCommand {
     if ($LASTEXITCODE -ne 0) {
         throw "Container profile step failed; output was suppressed to avoid exposing configuration data."
     }
+}
+
+function Get-SharedGatewayCaPath {
+    param([string]$GatewayContainer)
+
+    # Usa somente a CA pública ao lado do certificado servido pelo gateway; a chave privada nunca é montada.
+    $certificateSource = & $Engine inspect --format '{{range .Mounts}}{{if eq .Destination "/etc/nginx/certs/tls.crt"}}{{.Source}}{{end}}{{end}}' $GatewayContainer 2>$null
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace("$certificateSource")) {
+        throw "Certificado público do gateway compartilhado não identificado."
+    }
+    $certificatePath = [System.IO.Path]::GetFullPath("$certificateSource".Trim())
+    $candidate = Join-Path ([System.IO.Path]::GetDirectoryName($certificatePath)) "rootCA.pem"
+    if (-not (Test-Path -LiteralPath $certificatePath -PathType Leaf) -or -not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+        throw "CA pública da plataforma compartilhada indisponível; nenhum bypass TLS permitido."
+    }
+
+    $leaf = [System.Security.Cryptography.X509Certificates.X509CertificateLoader]::LoadCertificateFromFile($certificatePath)
+    $root = [System.Security.Cryptography.X509Certificates.X509CertificateLoader]::LoadCertificateFromFile($candidate)
+    $chain = [System.Security.Cryptography.X509Certificates.X509Chain]::new()
+    try {
+        $chain.ChainPolicy.TrustMode = [System.Security.Cryptography.X509Certificates.X509ChainTrustMode]::CustomRootTrust
+        $chain.ChainPolicy.RevocationMode = [System.Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+        [void]$chain.ChainPolicy.CustomTrustStore.Add($root)
+        if (-not $chain.Build($leaf)) {
+            throw "Certificado do gateway não encadeia na CA pública encontrada; nenhum bypass TLS permitido."
+        }
+    }
+    finally {
+        $chain.Dispose()
+        $leaf.Dispose()
+        $root.Dispose()
+    }
+
+    return $candidate
 }
 
 function Invoke-LocalScript {
@@ -310,14 +345,14 @@ try {
                 Invoke-ContainerCommand -Component "dotnet-sdk-lockfile-runner" -WorkingDirectory "/workspace" -CommandArguments @("dotnet", "test", "backend/GarageMotor.Tests/GarageMotor.Tests.csproj", "--filter-trait", "Category=Unit", "--property:RestoreLockedMode=true") -NuGetCache
             }
             "integration" {
-                Invoke-ContainerCommand -Component "dotnet-sdk-lockfile-runner" -WorkingDirectory "/workspace" -CommandArguments @("dotnet", "test", "backend/GarageMotor.Tests/GarageMotor.Tests.csproj", "--filter-trait", "Category=Integration", "--property:RestoreLockedMode=true") -Network "garagemotor_application" -UseSecretFile -NuGetCache
+                Invoke-ContainerCommand -Component "dotnet-sdk-lockfile-runner" -WorkingDirectory "/workspace" -CommandArguments @("dotnet", "test", "backend/GarageMotor.Tests/GarageMotor.Tests.csproj", "--filter-trait", "Category=Integration", "--property:RestoreLockedMode=true") -Network @("identity-client", "identity-global") -UseSecretFile -NuGetCache -SharedGateway
             }
             "web-e2e" {
                 Invoke-ContainerCommand -Component "node-lockfile-runner" -WorkingDirectory "/workspace/frontend/web" -CommandArguments @("npm", "ci", "--ignore-scripts", "--no-audit", "--fund=false")
                 Invoke-ContainerCommand -Component "playwright-test-runner" -WorkingDirectory "/workspace/frontend/tests" -CommandArguments @("node", "integrated/run-shared-tests.cjs") -Network "identity-global" -SharedGateway
             }
             "android" { Invoke-LocalScript -Path "tools/scripts/test-android.ps1" -Arguments @("-Engine", $Engine) }
-            "load" { Invoke-ContainerCommand -Component "dotnet-sdk-lockfile-runner" -WorkingDirectory "/workspace" -CommandArguments @("dotnet", "test", "backend/GarageMotor.Tests/GarageMotor.Tests.csproj", "--filter-trait", "Category=Load", "--property:RestoreLockedMode=true") -Network "garagemotor_application" -UseSecretFile -NuGetCache }
+            "load" { Invoke-ContainerCommand -Component "dotnet-sdk-lockfile-runner" -WorkingDirectory "/workspace" -CommandArguments @("dotnet", "test", "backend/GarageMotor.Tests/GarageMotor.Tests.csproj", "--filter-trait", "Category=Load", "--property:RestoreLockedMode=true") -Network @("identity-client", "identity-global") -UseSecretFile -NuGetCache -SharedGateway }
             "restore" { Invoke-LocalScript -Path "tools/scripts/restore.ps1" -Arguments @("-Engine", $Engine) }
         }
     }
