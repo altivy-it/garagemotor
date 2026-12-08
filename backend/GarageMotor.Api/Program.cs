@@ -1,3 +1,4 @@
+using GarageMotor.Api.Garages;
 using GarageMotor.Api.Identity;
 using GarageMotor.Api.Infrastructure;
 using GarageMotor.Api.Operations;
@@ -23,6 +24,7 @@ builder.Services.AddSingleton(IdentityStoreFactory.Create);
 builder.Services.AddSingleton<RecoveryAttemptStore>();
 builder.Services.AddSingleton<OperationStore>();
 builder.Services.AddSingleton<AuditStore>();
+builder.Services.AddSingleton<GarageStore>();
 builder.Services.AddGarageMotorSecurity(builder.Configuration);
 
 var migrationDataSource = NpgsqlDataSource.Create(migrationConnectionString);
