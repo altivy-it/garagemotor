@@ -8,6 +8,7 @@ namespace GarageMotor.Tests.Garages;
 /// <summary>
 /// US1 (FR-002–FR-005, FR-013, SC-003, SC-004) pela borda HTTPS real com PostgreSQL real.
 /// Escritos antes de T023–T025: devem falhar enquanto garagens, membros, convites e veículos não existirem.
+/// O código de convite é obtido pela API (`issueInviteCode`), conforme a decisão de entrega de 2026-12-08.
 /// </summary>
 [Collection(TestCollectionNames.Integration)]
 public sealed class GarageTests
@@ -94,7 +95,17 @@ public sealed class GarageTests
             await owner.PostAsync($"api/v1/garages/{garage}/invites", new { email = stranger.Email, role = "owner" }, Guid.NewGuid()),
             HttpStatusCode.BadRequest);
 
-        var token = await GarageDatabase.IssueKnownInviteTokenAsync(invite.Id);
+        using var editor = await ApiActor.CreateAsync("invite-editor");
+        await AddMemberAsync(owner, garage, editor, "editor");
+        AssertProblem(await editor.PostAsync($"api/v1/garages/{garage}/invites/{invite.Id}/code", null), HttpStatusCode.Forbidden);
+        AssertProblem(await stranger.PostAsync($"api/v1/garages/{garage}/invites/{invite.Id}/code", null), HttpStatusCode.NotFound);
+        var firstCode = await IssueCodeAsync(owner, garage, invite.Id);
+        var token = await IssueCodeAsync(owner, garage, invite.Id);
+        Assert.NotEqual(firstCode, token);
+        Assert.Equal(
+            System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token)),
+            await GarageDatabase.ScalarAsync<byte[]>("SELECT token_hash FROM garagemotor.invites WHERE invite_id = @id", ("id", invite.Id)));
+        AssertProblem(await invitee.PostAsync($"api/v1/invites/{invite.Id}/accept", new { token = firstCode }), HttpStatusCode.UnprocessableEntity);
         AssertProblem(await stranger.PostAsync($"api/v1/invites/{invite.Id}/accept", new { token }), HttpStatusCode.UnprocessableEntity);
         AssertProblem(await stranger.GetAsync($"api/v1/garages/{garage}"), HttpStatusCode.NotFound);
         AssertProblem(
@@ -106,19 +117,21 @@ public sealed class GarageTests
         Assert.Equal("accepted", accepted.Attribute("state"));
         Assert.Equal(HttpStatusCode.OK, (await invitee.GetAsync($"api/v1/garages/{garage}")).Status);
         AssertProblem(await invitee.PostAsync($"api/v1/invites/{invite.Id}/accept", new { token }), HttpStatusCode.UnprocessableEntity);
+        AssertProblem(await owner.PostAsync($"api/v1/garages/{garage}/invites/{invite.Id}/code", null), HttpStatusCode.UnprocessableEntity);
         var member = Items(await owner.GetAsync($"api/v1/garages/{garage}/members"))
             .Single(item => item.GetProperty("id").GetGuid() == invitee.UserId);
         Assert.Equal("editor", member.GetProperty("attributes").GetProperty("role").GetString());
 
         var expiring = await owner.PostAsync($"api/v1/garages/{garage}/invites", new { email = stranger.Email, role = "reader" }, Guid.NewGuid());
-        var expiringToken = await GarageDatabase.IssueKnownInviteTokenAsync(expiring.Id);
+        var expiringToken = await IssueCodeAsync(owner, garage, expiring.Id);
         await GarageDatabase.ExpireInviteAsync(expiring.Id);
+        AssertProblem(await owner.PostAsync($"api/v1/garages/{garage}/invites/{expiring.Id}/code", null), HttpStatusCode.UnprocessableEntity);
         AssertProblem(
             await stranger.PostAsync($"api/v1/invites/{expiring.Id}/accept", new { token = expiringToken }),
             HttpStatusCode.UnprocessableEntity);
 
         var revoked = await owner.PostAsync($"api/v1/garages/{garage}/invites", new { email = stranger.Email, role = "reader" }, Guid.NewGuid());
-        var revokedToken = await GarageDatabase.IssueKnownInviteTokenAsync(revoked.Id);
+        var revokedToken = await IssueCodeAsync(owner, garage, revoked.Id);
         Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"api/v1/garages/{garage}/invites/{revoked.Id}")).Status);
         AssertProblem(
             await stranger.PostAsync($"api/v1/invites/{revoked.Id}/accept", new { token = revokedToken }),
@@ -449,9 +462,25 @@ public sealed class GarageTests
     {
         var invite = await owner.PostAsync($"api/v1/garages/{garage}/invites", new { email = member.Email, role }, Guid.NewGuid());
         AssertResource(invite, HttpStatusCode.Created, "invite", InviteAttributes);
-        var token = await GarageDatabase.IssueKnownInviteTokenAsync(invite.Id);
+        var token = await IssueCodeAsync(owner, garage, invite.Id);
         var accepted = await member.PostAsync($"api/v1/invites/{invite.Id}/accept", new { token });
         Assert.Equal(HttpStatusCode.OK, accepted.Status);
+    }
+
+    private static async Task<string> IssueCodeAsync(ApiActor owner, Guid garage, Guid invite)
+    {
+        var response = await owner.PostAsync($"api/v1/garages/{garage}/invites/{invite}/code", null);
+        Assert.Equal(HttpStatusCode.OK, response.Status);
+        Assert.Equal("application/json", response.MediaType);
+        Assert.Contains("no-store", response.CacheControl ?? string.Empty, StringComparison.Ordinal);
+        var body = response.Json;
+        Assert.Equal(["code", "expiresUtc", "inviteId"], body.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(invite, body.GetProperty("inviteId").GetGuid());
+        var code = body.GetProperty("code").GetString()!;
+        Assert.Matches("^[A-Za-z0-9_-]{22}$", code);
+        Assert.Equal(32, (await GarageDatabase.ScalarAsync<byte[]>(
+            "SELECT token_hash FROM garagemotor.invites WHERE invite_id = @id", ("id", invite)))!.Length);
+        return code;
     }
 
     private static async Task<MemberSnapshot> GetMemberAsync(ApiActor actor, Guid garage, Guid userId)

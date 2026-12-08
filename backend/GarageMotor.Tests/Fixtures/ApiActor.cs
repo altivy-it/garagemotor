@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Npgsql;
@@ -104,7 +103,8 @@ internal sealed class ApiActor : IDisposable
             response.StatusCode,
             response.Content.Headers.ContentType?.MediaType,
             response.Headers.ETag?.ToString(),
-            text);
+            text,
+            response.Headers.CacheControl?.ToString());
     }
 
     public void Dispose() => Client.Dispose();
@@ -145,7 +145,7 @@ internal sealed class ApiActor : IDisposable
     }
 }
 
-internal sealed record ApiResponse(HttpStatusCode Status, string? MediaType, string? ETag, string Body)
+internal sealed record ApiResponse(HttpStatusCode Status, string? MediaType, string? ETag, string Body, string? CacheControl = null)
 {
     public JsonElement Json
     {
@@ -164,22 +164,11 @@ internal sealed record ApiResponse(HttpStatusCode Status, string? MediaType, str
 }
 
 /// <summary>
-/// Acesso direto ao PostgreSQL real para o que a API não expõe por desenho: o token de convite só é entregue
-/// fora de banda e apenas seu hash SHA-256 é persistido, então o teste substitui o hash por um token conhecido.
-/// Usa a role de migrations (dona das tabelas) e as colunas definidas para T023 em `invites`/`members`.
+/// Acesso direto ao PostgreSQL real somente para verificar persistência e simular o relógio (expiração),
+/// usando a role de migrations e as colunas definidas para T023 em `invites`/`members`/`vehicles`.
 /// </summary>
 internal static class GarageDatabase
 {
-    public static async Task<string> IssueKnownInviteTokenAsync(Guid inviteId)
-    {
-        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-        await ExecuteAsync(
-            "UPDATE garagemotor.invites SET token_hash = @token_hash WHERE invite_id = @invite_id",
-            ("token_hash", SHA256.HashData(Encoding.UTF8.GetBytes(token))),
-            ("invite_id", inviteId));
-        return token;
-    }
-
     public static Task ExpireInviteAsync(Guid inviteId) => ExecuteAsync(
         "UPDATE garagemotor.invites SET expires_utc = clock_timestamp() - interval '1 minute' WHERE invite_id = @invite_id",
         ("invite_id", inviteId));

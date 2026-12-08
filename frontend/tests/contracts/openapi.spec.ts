@@ -223,7 +223,11 @@ function collectReferences(value: unknown, references: string[] = []): string[] 
   return references;
 }
 
-function operationAt(operationId: string): { method: string; path: string; operation: JsonObject } {
+function operationAt(operationId: string): {
+  method: string;
+  path: string;
+  operation: JsonObject;
+} {
   for (const [path, pathItem] of Object.entries(openApi.paths as JsonObject)) {
     for (const [method, operation] of Object.entries(pathItem as JsonObject)) {
       if (
@@ -354,7 +358,10 @@ test('search retains the resource union while domain responses reject other kind
   expect(garageResponse({ ...garage, unexpected: true })).toBe(false);
   expect(garageResponse({ ...garage, version: '1' })).toBe(false);
   expect(
-    garageResponse({ ...garage, attributes: { ...garage.attributes, passwordHash: 'fictício' } }),
+    garageResponse({
+      ...garage,
+      attributes: { ...garage.attributes, passwordHash: 'fictício' },
+    }),
   ).toBe(false);
   expect(vehicleList({ items: [vehicle], nextCursor: null })).toBe(true);
   expect(vehicleList({ items: [vehicle], nextCursor: 'cursor' })).toBe(true);
@@ -400,11 +407,16 @@ test('public resources are closed and member identifiers use UUID schemas', () =
       (parameter) => parameter.in === 'path' && parameter.name === 'id',
     );
     expect(memberId?.required, operationId).toBe(true);
-    expect(memberId?.schema, operationId).toEqual({ type: 'string', format: 'uuid' });
+    expect(memberId?.schema, operationId).toEqual({
+      type: 'string',
+      format: 'uuid',
+    });
   }
 
   const memberAttributes = definitions.MemberAttributes as JsonObject;
-  expect((memberAttributes.properties as JsonObject).userId).toEqual({ $ref: '#/$defs/Uuid' });
+  expect((memberAttributes.properties as JsonObject).userId).toEqual({
+    $ref: '#/$defs/Uuid',
+  });
 });
 
 test('nullable response attributes remain required and reject incompatible types', () => {
@@ -484,4 +496,45 @@ test('audit search is owner-only and excludes changed values and private data', 
   expect(Object.keys(audit.properties as JsonObject).sort()).toEqual(expectedProperties.sort());
   expect(JSON.stringify(audit).toLowerCase()).not.toContain('password');
   expect(JSON.stringify(audit).toLowerCase()).not.toContain('token');
+});
+
+test('invite codes are delivered once to the owner without becoming a domain creation', () => {
+  const { method, path, operation } = operationAt('issueInviteCode');
+  expect({ method, path }).toEqual({
+    method: 'post',
+    path: '/garages/{garageId}/invites/{id}/code',
+  });
+  const parameters = [
+    ...(((openApi.paths as JsonObject)[path] as JsonObject).parameters as unknown[]),
+    ...((operation.parameters as unknown[] | undefined) ?? []),
+  ].map(resolveParameter);
+  expect(parameters.map((parameter) => parameter.name)).toEqual(['garageId', 'id']);
+  expect(Object.keys(expectedCreationKinds)).not.toContain('issueInviteCode');
+
+  const validate = responseValidator('issueInviteCode');
+  const code = {
+    inviteId: '0f8fad5b-d9cb-469f-a165-70867728950e',
+    code: 'AbCdEfGhIjKlMnOpQrSt_-',
+    expiresUtc: '2026-12-11T12:00:00Z',
+  };
+  expect(validate(code)).toBe(true);
+  expect(validate({ ...code, code: 'curto' })).toBe(false);
+  expect(validate({ ...code, tokenHash: 'x' })).toBe(false);
+  expect(validate({ inviteId: code.inviteId, expiresUtc: code.expiresUtc })).toBe(false);
+
+  const invite = responseValidator('createInvite');
+  expect(
+    invite({
+      id: code.inviteId,
+      version: 1,
+      kind: 'invite',
+      attributes: {
+        email: 'a@example.test',
+        role: 'reader',
+        state: 'pending',
+        expiresUtc: code.expiresUtc,
+        code: code.code,
+      },
+    }),
+  ).toBe(false);
 });

@@ -493,6 +493,35 @@
                 }
             }
         },
+        "/garages/{garageId}/invites/{id}/code": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/GarageId"
+                },
+                {
+                    "$ref": "#/components/parameters/Id"
+                }
+            ],
+            "post": {
+                "operationId": "issueInviteCode",
+                "description": "Somente owner ativo. Gera novo código de uso único para convite pendente e não expirado, invalida o código anterior e não prorroga as 72 horas. Não é criação de recurso de domínio nem usa Idempotency-Key; repetir gera outro código. Também é usado pelo envio SMTP quando configurado.",
+                "responses": {
+                    "200": {
+                        "description": "Código revelado uma única vez ao owner; Cache-Control no-store, sem log, recibo ou auditoria de conteúdo",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InviteCode"
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
         "/invites/{id}/accept": {
             "parameters": [
                 {
@@ -3153,6 +3182,31 @@
                             "null"
                         ],
                         "minimum": 0
+                    }
+                }
+            },
+            "InviteCode": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "inviteId",
+                    "code",
+                    "expiresUtc"
+                ],
+                "properties": {
+                    "inviteId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "code": {
+                        "type": "string",
+                        "minLength": 22,
+                        "maxLength": 22,
+                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                    },
+                    "expiresUtc": {
+                        "type": "string",
+                        "format": "date-time"
                     }
                 }
             }
