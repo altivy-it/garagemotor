@@ -24,6 +24,8 @@ export interface RequestOptions {
 export interface CreateOptions extends RequestOptions {
   /** UUID gerado uma vez por intenção de criação e reutilizado ao repetir após falha recuperável. */
   idempotencyKey?: string;
+  /** Versão exigida por ações POST sobre recurso existente (ex.: transferência de propriedade). */
+  version?: number;
 }
 
 export interface UpdateOptions extends RequestOptions {
@@ -59,6 +61,9 @@ export class ApiClient {
     if (options.idempotencyKey !== undefined) {
       headers = headers.set('Idempotency-Key', assertIdempotencyKey(options.idempotencyKey));
     }
+    if (options.version !== undefined) {
+      headers = headers.set('If-Match', ifMatchHeader(options.version));
+    }
     return this.send(this.http.post<T>(this.url(path), body, { headers, withCredentials: true }));
   }
 
@@ -78,6 +83,11 @@ export class ApiClient {
     return this.send(this.http.delete<T>(this.url(path), { headers, withCredentials: true }));
   }
 
+  /** O token antiforgery é vinculado à identidade: descartar ao entrar ou sair. */
+  resetCsrf(): void {
+    this.csrfRequest = null;
+  }
+
   private async send<T>(request: Observable<T>): Promise<T> {
     try {
       return await firstValueFrom(request);
@@ -90,10 +100,11 @@ export class ApiClient {
   }
 
   private url(path: string): string {
-    if (!path.startsWith('/') || path.includes('..') || path.includes('//')) {
+    if (!path.startsWith('/') || path.includes('..') || path.includes('//') || path.includes('#')) {
       throw new TypeError('API path must be relative to /api/v1.');
     }
-    return new URL(`${API_BASE_PATH}${path}`, document.baseURI).pathname;
+    const url = new URL(`${API_BASE_PATH}${path}`, document.baseURI);
+    return `${url.pathname}${url.search}`;
   }
 
   private headers(bearerToken?: string): HttpHeaders {

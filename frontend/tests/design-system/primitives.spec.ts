@@ -28,7 +28,8 @@ test('API indisponível produz erro textual sem anunciar sessão', async ({ page
   const response = page.waitForResponse((response) => response.url().endsWith('/api/v1/sessions'));
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   expect((await response).status()).toBe(503);
-  await expect(page.getByRole('alert')).toContainText('Não foi possível concluir');
+  // Desde a T020, indisponibilidade (503) é falha recuperável com mensagem própria.
+  await expect(page.getByRole('alert')).toContainText('Serviço indisponível no momento');
   await expect(page.getByLabel('E-mail', { exact: true })).toHaveValue('pessoa@example.invalid');
   await expect(page.getByLabel('Senha', { exact: true })).toHaveValue('');
   await expect(page.getByRole('heading', { name: 'Sua garagem está pronta.' })).toHaveCount(0);

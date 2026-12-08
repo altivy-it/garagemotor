@@ -539,3 +539,14 @@ test('invite codes are delivered once to the owner without becoming a domain cre
     }),
   ).toBe(false);
 });
+
+test('current session restores web state without exposing the session token', () => {
+  const validate = responseValidator('getCurrentSession');
+  const session = {
+    userId: '0f8fad5b-d9cb-469f-a165-70867728950e',
+    expiresUtc: '2026-12-08T23:00:00Z',
+  };
+  expect(validate(session)).toBe(true);
+  expect(validate({ ...session, token: 'segredo' })).toBe(false);
+  expect(validate({ userId: session.userId })).toBe(false);
+});

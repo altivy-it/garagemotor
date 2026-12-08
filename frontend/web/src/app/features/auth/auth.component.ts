@@ -1,5 +1,6 @@
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { ApiClient } from '../../core/api-client';
 import { ApiError } from '../../core/api-contract';
 import { ActiveSession, SessionService } from '../../core/session';
@@ -35,7 +36,11 @@ interface RecoveryBatch {
       <section class="auth-panel" aria-labelledby="form-title">
         @if (instanceError) {
           <div class="auth-feedback instance-check">
-            <gm-status role="alert" tone="error" [label]="instanceError" />
+            <gm-status
+              [attr.role]="instanceBlocked ? 'alert' : 'status'"
+              [tone]="instanceBlocked ? 'error' : 'warning'"
+              [label]="instanceError"
+            />
             <button gm-button variant="secondary" type="button" (click)="checkInstance()">
               Tentar novamente
             </button>
@@ -291,6 +296,7 @@ export class AuthComponent implements OnInit {
   ];
   private readonly api = inject(ApiClient);
   private readonly changeDetector = inject(ChangeDetectorRef);
+  private readonly router = inject(Router);
 
   mode: AuthMode = 'login';
   name = '';
@@ -304,6 +310,7 @@ export class AuthComponent implements OnInit {
   recoveryBatch: RecoveryBatch | null = null;
   /** Sem instância compatível confirmada o cliente não envia escritas. */
   instanceReady = false;
+  instanceBlocked = false;
   instanceError = '';
 
   async ngOnInit(): Promise<void> {
@@ -312,15 +319,21 @@ export class AuthComponent implements OnInit {
 
   async checkInstance(): Promise<void> {
     this.instanceError = '';
+    this.instanceBlocked = false;
     try {
       await this.api.getInstance();
       this.instanceReady = true;
     } catch (error: unknown) {
-      this.instanceReady = false;
+      // Incompatível ou resposta que não é de uma instância GarageMotor v1: nenhuma escrita é enviada.
+      // Indisponibilidade recuperável não bloqueia: a operação real falha de forma recuperável, sem sucesso falso.
+      this.instanceBlocked = !(error instanceof ApiError && error.recoverable);
+      this.instanceReady = !this.instanceBlocked;
       this.instanceError =
         error instanceof ApiError && error.kind === 'incompatible'
           ? 'Esta instância exige uma versão diferente do aplicativo.'
-          : 'Não foi possível confirmar a instância. Verifique a conexão e tente novamente.';
+          : this.instanceBlocked
+            ? 'Este endereço não respondeu como uma instância GarageMotor compatível.'
+            : 'Não foi possível confirmar a instância agora. Verifique a conexão e tente novamente.';
     } finally {
       this.changeDetector.markForCheck();
     }
@@ -346,6 +359,7 @@ export class AuthComponent implements OnInit {
         this.mode = 'login';
       } else {
         await this.session.signIn(this.email, this.password);
+        await this.router.navigateByUrl('/garagens');
       }
     } catch (error: unknown) {
       this.showError(error);
@@ -416,6 +430,7 @@ export class AuthComponent implements OnInit {
     this.busy = true;
     try {
       await this.session.signOut();
+      await this.router.navigateByUrl('/');
     } catch (error: unknown) {
       this.showError(error);
     } finally {

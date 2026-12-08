@@ -43,6 +43,9 @@ for (const viewport of [
       expect(sessionResponse.status()).toBe(200);
       const sessionBody = await sessionResponse.json();
       expect('token' in sessionBody).toBe(false);
+      // Após o login a pessoa chega às suas garagens; o painel da sessão fica em Conta.
+      await expect(page.getByRole('heading', { name: 'Suas garagens' })).toBeVisible();
+      await page.getByRole('link', { name: 'Conta', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Sua garagem está pronta.' })).toBeVisible();
       const sessionCookie = (await context.cookies()).find(cookie => cookie.name === '__Host-gm-session');
       expect(!!sessionCookie).toBe(true);
@@ -135,6 +138,8 @@ for (const viewport of [
       const newPasswordAttempt = page.waitForResponse(response => response.url().endsWith('/garagemotor/api/v1/sessions'));
       await page.getByRole('button', { name: 'Entrar', exact: true }).click();
       expect((await newPasswordAttempt).status()).toBe(200);
+      await expect(page.getByRole('heading', { name: 'Suas garagens' })).toBeVisible();
+      await page.getByRole('link', { name: 'Conta', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Sua garagem está pronta.' })).toBeVisible();
 
       const reused = await page.request.post('api/v1/recovery-confirmations', { data: { email, code: offlineCode, newPassword: randomBytes(24).toString('hex') } });

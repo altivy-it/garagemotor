@@ -22,6 +22,7 @@ public static class IdentityEndpoints
         group.MapPost("/accounts", RegisterAccountAsync).WithName("registerAccount");
         group.MapPost("/sessions", CreateSessionAsync).WithName("createSession");
         group.MapDelete("/sessions", RevokeSessionAsync).WithName("revokeSession");
+        group.MapGet("/sessions/current", GetCurrentSessionAsync).WithName("getCurrentSession");
         group.MapGet("/csrf", GetCsrfToken).WithName("getCsrfToken");
         group.MapPost("/recovery-requests", RequestRecoveryAsync).WithName("requestRecovery");
         group.MapPost("/recovery-confirmations", ConfirmRecoveryAsync).WithName("confirmRecovery");
@@ -116,6 +117,26 @@ public static class IdentityEndpoints
         return Results.Json(
             new AndroidSessionResponse(account.UserId, session.ExpiresUtc, session.Token),
             statusCode: StatusCodes.Status200OK);
+    }
+
+    /// <summary>
+    /// Sessão vigente da requisição (cookie web ou bearer Android) sem o token: permite ao cliente web
+    /// restaurar o estado após recarregar a página sem guardar nada no armazenamento do navegador.
+    /// </summary>
+    private static async Task<IResult> GetCurrentSessionAsync(
+        IdentityStore store,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetAuthenticatedUserId(context, out var userId) ||
+            !context.Items.TryGetValue(SessionTokenItemKey, out var tokenValue) || tokenValue is not string token ||
+            await store.FindActiveSessionAsync(token, cancellationToken) is not { } session || session.UserId != userId)
+        {
+            return ProblemResponses.Create(context, StatusCodes.Status401Unauthorized);
+        }
+
+        context.Response.Headers.CacheControl = "no-store";
+        return Results.Json(new CurrentSessionResponse(session.UserId, session.ExpiresUtc.UtcDateTime));
     }
 
     private static async Task<IResult> RevokeSessionAsync(
@@ -271,6 +292,8 @@ public static class IdentityEndpoints
     }
 
     internal const string SessionTokenItemKey = "GarageMotor.SessionToken";
+
+    private sealed record CurrentSessionResponse(Guid UserId, DateTime ExpiresUtc);
 
     private sealed record RegistrationRequest(string? Email, string? Name, string? Password);
     private sealed record LoginRequest(string? Email, string? Password, string? Channel);

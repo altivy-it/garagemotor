@@ -110,6 +110,27 @@
                 }
             }
         },
+        "/sessions/current": {
+            "get": {
+                "operationId": "getCurrentSession",
+                "description": "Sessão vigente da requisição (cookie web ou bearer Android), sem token; usada pelo cliente web para restaurar o estado após recarregar a página sem armazenamento no navegador. Cache-Control no-store.",
+                "responses": {
+                    "200": {
+                        "description": "Sessão ativa",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CurrentSession"
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
         "/csrf": {
             "get": {
                 "operationId": "getCsrfToken",
@@ -3251,6 +3272,24 @@
                         "minLength": 22,
                         "maxLength": 22,
                         "pattern": "^[A-Za-z0-9_-]{22}$"
+                    },
+                    "expiresUtc": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "CurrentSession": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "userId",
+                    "expiresUtc"
+                ],
+                "properties": {
+                    "userId": {
+                        "type": "string",
+                        "format": "uuid"
                     },
                     "expiresUtc": {
                         "type": "string",
