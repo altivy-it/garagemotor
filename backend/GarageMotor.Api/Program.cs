@@ -2,6 +2,7 @@ using GarageMotor.Api.Identity;
 using GarageMotor.Api.Infrastructure;
 using GarageMotor.Api.Operations;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 
@@ -26,6 +27,7 @@ builder.Services.AddGarageMotorSecurity(builder.Configuration);
 
 var migrationDataSource = NpgsqlDataSource.Create(migrationConnectionString);
 builder.Services.AddSingleton(migrationDataSource);
+builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<PartitionManager>();
 builder.Services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<PartitionManager>());
 

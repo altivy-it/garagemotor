@@ -8,17 +8,21 @@ namespace GarageMotor.Api.Infrastructure;
 
 public sealed class PartitionManager(
     NpgsqlDataSource migrationDataSource,
-    ILogger<PartitionManager> logger) : BackgroundService
+    ILogger<PartitionManager> logger,
+    TimeProvider timeProvider) : BackgroundService
 {
-    private const int PreviousMonths = 12;
-    private const int FutureMonths = 3;
-    private const string SchemaName = "garagemotor";
+    public const int PreviousMonths = 12;
+    public const int FutureMonths = 3;
+    public const string SchemaName = "garagemotor";
 
-    private static readonly PartitionDefinition[] ManagedTables =
+    public static readonly TimeSpan MaintenanceInterval = TimeSpan.FromDays(1);
+
+    /// <summary>Tabelas particionadas mensalmente; a coluna deve ser a chave RANGE declarada na migration.</summary>
+    public static IReadOnlyList<ManagedPartition> ManagedPartitions { get; } =
     [
         new("recovery_attempts", "occurred_utc"),
         new("operation_receipts", "created_utc"),
-        new("audit_events", "created_utc"),
+        new("audit_events", "occurred_utc"),
         new("expenses", "spent_on"),
         new("fuel_records", "occurred_on"),
         new("electric_charges", "occurred_on"),
@@ -30,31 +34,57 @@ public sealed class PartitionManager(
             new EventId(1301, nameof(PartitionMaintenanceFailed)),
             "Daily partition maintenance failed; PostgreSQL SQLSTATE {SqlState}.");
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    private static readonly Action<ILogger, string, string, Exception?> PartitionTableMaintenanceFailed =
+        LoggerMessage.Define<string, string>(
+            LogLevel.Error,
+            new EventId(1302, nameof(PartitionTableMaintenanceFailed)),
+            "Partition maintenance failed for {TableName}; PostgreSQL SQLSTATE {SqlState}.");
+
+    protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        return RunMaintenanceLoopAsync(
+            EnsureAllMonthlyPartitionsAsync,
+            (interval, cancellationToken) => Task.Delay(interval, timeProvider, cancellationToken),
+            exception => PartitionMaintenanceFailed(logger, GetSqlState(exception), null),
+            stoppingToken);
+    }
+
+    /// <summary>
+    /// Executa a manutenção imediatamente e depois a cada <see cref="MaintenanceInterval"/>;
+    /// falhas são registradas sem interromper o job, e o cancelamento encerra sem exceção.
+    /// </summary>
+    public static async Task RunMaintenanceLoopAsync(
+        Func<CancellationToken, Task> maintenance,
+        Func<TimeSpan, CancellationToken, Task> delay,
+        Action<Exception> onFailure,
+        CancellationToken stoppingToken)
+    {
+        ArgumentNullException.ThrowIfNull(maintenance);
+        ArgumentNullException.ThrowIfNull(delay);
+        ArgumentNullException.ThrowIfNull(onFailure);
+
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                await EnsureAllMonthlyPartitionsAsync(stoppingToken);
+                await maintenance(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
-                break;
+                return;
             }
             catch (Exception exception)
             {
-                var sqlState = (exception as PostgresException)?.SqlState ?? "unknown";
-                PartitionMaintenanceFailed(logger, sqlState, null);
+                onFailure(exception);
             }
 
             try
             {
-                await Task.Delay(TimeSpan.FromDays(1), stoppingToken);
+                await delay(MaintenanceInterval, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
-                break;
+                return;
             }
         }
     }
@@ -63,53 +93,74 @@ public sealed class PartitionManager(
     {
         await using var connection = await migrationDataSource.OpenConnectionAsync(cancellationToken);
         var currentMonth = GetCurrentMonthUtc();
+        var failures = new List<Exception>();
 
-        foreach (var definition in ManagedTables)
+        // Cada tabela é mantida em sua própria transação: uma falha não impede as demais nem a retenção.
+        foreach (var definition in ManagedPartitions)
         {
-            if (!await RelationExistsAsync(connection, SchemaName, definition.TableName, cancellationToken))
-            {
-                continue;
-            }
-
-            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
             try
             {
-                for (var monthOffset = -PreviousMonths; monthOffset <= FutureMonths; monthOffset++)
+                if (!await RelationExistsAsync(connection, SchemaName, definition.TableName, cancellationToken))
                 {
-                    var monthStart = currentMonth.AddMonths(monthOffset);
-                    await EnsureMonthlyPartitionAsync(
-                        connection,
-                        transaction,
-                        SchemaName,
-                        definition.TableName,
-                        definition.PartitionColumn,
-                        monthStart,
-                        cancellationToken);
+                    continue;
                 }
 
-                await transaction.CommitAsync(cancellationToken);
+                await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+                try
+                {
+                    for (var monthOffset = -PreviousMonths; monthOffset <= FutureMonths; monthOffset++)
+                    {
+                        await EnsureMonthlyPartitionAsync(
+                            connection,
+                            transaction,
+                            SchemaName,
+                            definition.TableName,
+                            definition.PartitionColumn,
+                            currentMonth.AddMonths(monthOffset),
+                            cancellationToken);
+                    }
+
+                    await transaction.CommitAsync(cancellationToken);
+                }
+                catch
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+                    throw;
+                }
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                PartitionTableMaintenanceFailed(logger, definition.TableName, GetSqlState(exception), null);
+                failures.Add(exception);
+            }
+        }
+
+        try
+        {
+            await using var retentionTransaction = await connection.BeginTransactionAsync(cancellationToken);
+            try
+            {
+                await Operations.AuditStore.DeleteExpiredAsync(
+                    connection,
+                    retentionTransaction,
+                    timeProvider.GetUtcNow().ToUniversalTime(),
+                    cancellationToken);
+                await retentionTransaction.CommitAsync(cancellationToken);
             }
             catch
             {
-                await transaction.RollbackAsync(CancellationToken.None);
+                await retentionTransaction.RollbackAsync(CancellationToken.None);
                 throw;
             }
         }
-
-        await using var retentionTransaction = await connection.BeginTransactionAsync(cancellationToken);
-        try
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            await Operations.AuditStore.DeleteExpiredAsync(
-                connection,
-                retentionTransaction,
-                DateTimeOffset.UtcNow,
-                cancellationToken);
-            await retentionTransaction.CommitAsync(cancellationToken);
+            failures.Add(exception);
         }
-        catch
+
+        if (failures.Count > 0)
         {
-            await retentionTransaction.RollbackAsync(CancellationToken.None);
-            throw;
+            throw new AggregateException("Partition maintenance did not complete for every table.", failures);
         }
     }
 
@@ -229,10 +280,20 @@ public sealed class PartitionManager(
         await EnsureChildIndexesAsync(connection, transaction, qualifiedParent, qualifiedPartition, cancellationToken);
     }
 
-    private static DateOnly GetCurrentMonthUtc()
+    private DateOnly GetCurrentMonthUtc()
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
         return new DateOnly(today.Year, today.Month, 1);
+    }
+
+    private static string GetSqlState(Exception exception)
+    {
+        return exception switch
+        {
+            PostgresException postgres => postgres.SqlState,
+            AggregateException aggregate when aggregate.InnerExceptions.Count == 1 => GetSqlState(aggregate.InnerExceptions[0]),
+            _ => "unknown",
+        };
     }
 
     private static string QuoteIdentifier(string identifier)
@@ -440,18 +501,28 @@ public sealed class PartitionManager(
         string qualifiedChild,
         CancellationToken cancellationToken)
     {
+        // Cada índice válido da tabela-mãe (B-tree, GIN etc.) deve ter um índice válido anexado nesta partição.
         const string query = """
-            SELECT
-                (SELECT count(*) FROM pg_index WHERE indrelid = to_regclass(@parent) AND indisvalid),
-                (SELECT count(*) FROM pg_index WHERE indrelid = to_regclass(@child) AND indisvalid)
+            SELECT count(*)
+            FROM pg_index AS parent_index
+            WHERE parent_index.indrelid = to_regclass(@parent)
+              AND parent_index.indisvalid
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM pg_inherits AS attachment
+                  JOIN pg_index AS child_index ON child_index.indexrelid = attachment.inhrelid
+                  WHERE attachment.inhparent = parent_index.indexrelid
+                    AND child_index.indrelid = to_regclass(@child)
+                    AND child_index.indisvalid
+              )
             """;
         await using var command = new NpgsqlCommand(query, connection, transaction);
         command.Parameters.AddWithValue("parent", qualifiedParent);
         command.Parameters.AddWithValue("child", qualifiedChild);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        if (!await reader.ReadAsync(cancellationToken) || reader.GetInt64(0) != reader.GetInt64(1))
+        var missingIndexes = (long)(await command.ExecuteScalarAsync(cancellationToken))!;
+        if (missingIndexes != 0)
         {
-            throw new InvalidOperationException($"Partition indexes do not match the parent for {qualifiedChild}.");
+            throw new InvalidOperationException($"Partition indexes are not attached to the parent indexes for {qualifiedChild}.");
         }
     }
 
@@ -487,6 +558,6 @@ public sealed class PartitionManager(
         await using var command = new NpgsqlCommand(commandText, connection, transaction);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
-
-    private sealed record PartitionDefinition(string TableName, string PartitionColumn);
 }
+
+public sealed record ManagedPartition(string TableName, string PartitionColumn);

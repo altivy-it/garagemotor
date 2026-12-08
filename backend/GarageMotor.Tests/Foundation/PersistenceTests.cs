@@ -147,7 +147,8 @@ public sealed class PersistenceTests
 
         var monthStart = new DateOnly(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1).AddMonths(1);
         var monthEnd = monthStart.AddMonths(1);
-        var outsideWindow = monthEnd.AddMonths(2);
+        // Bem além de qualquer janela de manutenção, inclusive com relógio avançado por outros testes.
+        var outsideWindow = monthStart.AddYears(50);
         var monthPartition = $"recovery_attempts_{monthStart:yyyyMM}";
         var inWindowAttemptId = Guid.NewGuid();
         var outOfWindowAttemptId = Guid.NewGuid();
