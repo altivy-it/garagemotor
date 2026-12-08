@@ -387,6 +387,22 @@ test('public resources are closed and member identifiers use UUID schemas', () =
   expect(operationAt('listMembers').path).toBe('/garages/{garageId}/members');
   expect(operationAt('changeMemberRole').path).toBe('/garages/{garageId}/members/{id}');
 
+  // Valida somente o formato UUID de {id}; a igualdade com Member.user_id fica para T021/T027.
+  for (const operationId of ['changeMemberRole', 'revokeMember']) {
+    const { path, operation } = operationAt(operationId);
+    expect(path, operationId).toBe('/garages/{garageId}/members/{id}');
+    const pathItem = (openApi.paths as JsonObject)[path] as JsonObject;
+    const parameters = [
+      ...((pathItem.parameters as unknown[] | undefined) ?? []),
+      ...((operation.parameters as unknown[] | undefined) ?? []),
+    ].map(resolveParameter);
+    const memberId = parameters.find(
+      (parameter) => parameter.in === 'path' && parameter.name === 'id',
+    );
+    expect(memberId?.required, operationId).toBe(true);
+    expect(memberId?.schema, operationId).toEqual({ type: 'string', format: 'uuid' });
+  }
+
   const memberAttributes = definitions.MemberAttributes as JsonObject;
   expect((memberAttributes.properties as JsonObject).userId).toEqual({ $ref: '#/$defs/Uuid' });
 });

@@ -2,7 +2,11 @@ import { expect, test } from '../../web/node_modules/@playwright/test';
 
 async function selectTheme(page: import('../../web/node_modules/@playwright/test').Page, theme: 'light' | 'dark') {
   const label = theme === 'light' ? 'Claro' : 'Escuro';
-  await page.getByRole('button', { name: /^Tema:/ }).click();
+  const trigger = page.getByRole('button', { name: /^Tema:/ });
+  // O painel permanece aberto após a escolha; clicar de novo o fecharia.
+  if ((await trigger.getAttribute('aria-expanded')) !== 'true') {
+    await trigger.click();
+  }
   await page.getByText(label, { exact: true }).click();
   await expect(page.getByRole('radio', { name: label })).toBeChecked();
 }
