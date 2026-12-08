@@ -73,6 +73,9 @@ interface RecoveryBatch {
             >
               Encerrar sessão
             </button>
+            @if (error) {
+              <gm-status class="auth-feedback" role="alert" tone="error" [label]="error" />
+            }
           </div>
         } @else {
           @if (mode === 'login' || mode === 'register') {
@@ -367,10 +370,11 @@ export class AuthComponent {
         { currentPassword: this.password },
         this.session.getBearerToken(),
       );
-      this.password = '';
     } catch (error: unknown) {
       this.showError(error);
     } finally {
+      // A senha de reautenticação não permanece em memória após a tentativa, com sucesso ou falha.
+      this.password = '';
       this.busy = false;
       this.changeDetector.markForCheck();
     }
