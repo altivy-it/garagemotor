@@ -165,6 +165,14 @@ input:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.instance-check {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 18px;
+  padding: 0;
+}
+
 .mode-switch {
   display: grid;
   grid-template-columns: 1fr 1fr;

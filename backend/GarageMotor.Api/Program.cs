@@ -51,6 +51,7 @@ app.UseExceptionHandler(errorApplication => errorApplication.Run(async context =
         traceId = context.TraceIdentifier,
     });
 }));
+app.UseGarageMotorApiConventions();
 app.UseCors("GarageMotor");
 app.UseGarageMotorSecurity();
 app.MapInstanceEndpoints();

@@ -1,7 +1,7 @@
-import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectorRef, Component, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiClient } from '../../core/api-client';
+import { ApiError } from '../../core/api-contract';
 import { ActiveSession, SessionService } from '../../core/session';
 import { GmButton, GmField, GmStatus, GmTabs } from '../../design-system';
 
@@ -33,6 +33,14 @@ interface RecoveryBatch {
       </div>
 
       <section class="auth-panel" aria-labelledby="form-title">
+        @if (instanceError) {
+          <div class="auth-feedback instance-check">
+            <gm-status role="alert" tone="error" [label]="instanceError" />
+            <button gm-button variant="secondary" type="button" (click)="checkInstance()">
+              Tentar novamente
+            </button>
+          </div>
+        }
         @if (session.session(); as activeSession) {
           <div class="signed-in">
             <p class="eyebrow">SESSÃO ATIVA</p>
@@ -57,7 +65,7 @@ interface RecoveryBatch {
                   variant="secondary"
                   [loading]="busy"
                   type="submit"
-                  [disabled]="busy || codesForm.invalid"
+                  [disabled]="busy || !instanceReady || codesForm.invalid"
                 >
                   Renovar códigos offline
                 </button>
@@ -142,7 +150,7 @@ interface RecoveryBatch {
                 [loading]="busy"
                 endIcon="arrow-right"
                 type="submit"
-                [disabled]="busy || primaryForm.invalid"
+                [disabled]="busy || !instanceReady || primaryForm.invalid"
               >
                 {{ mode === 'login' ? 'Entrar' : 'Criar conta' }}
               </button>
@@ -191,7 +199,7 @@ interface RecoveryBatch {
                 [block]="true"
                 [loading]="busy"
                 type="submit"
-                [disabled]="busy || recoveryForm.invalid"
+                [disabled]="busy || !instanceReady || recoveryForm.invalid"
               >
                 Solicitar recuperação
               </button>
@@ -237,7 +245,7 @@ interface RecoveryBatch {
                 [block]="true"
                 [loading]="busy"
                 type="submit"
-                [disabled]="busy || confirmForm.invalid"
+                [disabled]="busy || !instanceReady || confirmForm.invalid"
               >
                 Alterar senha
               </button>
@@ -275,7 +283,7 @@ interface RecoveryBatch {
     }
   `,
 })
-export class AuthComponent {
+export class AuthComponent implements OnInit {
   readonly session = inject(SessionService);
   readonly accessTabs = [
     { id: 'login', label: 'Entrar' },
@@ -294,6 +302,29 @@ export class AuthComponent {
   error = '';
   busy = false;
   recoveryBatch: RecoveryBatch | null = null;
+  /** Sem instância compatível confirmada o cliente não envia escritas. */
+  instanceReady = false;
+  instanceError = '';
+
+  async ngOnInit(): Promise<void> {
+    await this.checkInstance();
+  }
+
+  async checkInstance(): Promise<void> {
+    this.instanceError = '';
+    try {
+      await this.api.getInstance();
+      this.instanceReady = true;
+    } catch (error: unknown) {
+      this.instanceReady = false;
+      this.instanceError =
+        error instanceof ApiError && error.kind === 'incompatible'
+          ? 'Esta instância exige uma versão diferente do aplicativo.'
+          : 'Não foi possível confirmar a instância. Verifique a conexão e tente novamente.';
+    } finally {
+      this.changeDetector.markForCheck();
+    }
+  }
 
   setMode(mode: AuthMode): void {
     this.mode = mode;
@@ -368,7 +399,7 @@ export class AuthComponent {
       this.recoveryBatch = await this.api.post<RecoveryBatch>(
         '/recovery-codes',
         { currentPassword: this.password },
-        this.session.getBearerToken(),
+        { bearerToken: this.session.getBearerToken() },
       );
     } catch (error: unknown) {
       this.showError(error);
@@ -407,8 +438,14 @@ export class AuthComponent {
   }
 
   private showError(error: unknown): void {
-    if (error instanceof HttpErrorResponse && error.status === 429) {
+    if (!(error instanceof ApiError)) {
+      this.error = 'Não foi possível concluir a operação. Confira os dados e tente novamente.';
+    } else if (error.kind === 'rate-limited') {
       this.error = 'Muitas tentativas. Aguarde antes de tentar novamente.';
+    } else if (error.kind === 'network' || error.kind === 'unavailable') {
+      this.error = 'Serviço indisponível no momento. Tente novamente em instantes.';
+    } else if (error.kind === 'session') {
+      this.error = 'Sua sessão terminou. Entre novamente para continuar.';
     } else {
       this.error = 'Não foi possível concluir a operação. Confira os dados e tente novamente.';
     }

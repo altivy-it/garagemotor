@@ -11,6 +11,7 @@ public static class ProblemResponses
             [401] = ("Sessão necessária", "Autentique-se para continuar."),
             [403] = ("Ação não permitida", "Você não pode executar esta ação."),
             [404] = ("Recurso não encontrado", "O recurso solicitado não está disponível."),
+            [405] = ("Método não permitido", "Esta operação não aceita o método usado."),
             [409] = ("Conflito", "Os dados foram alterados ou a operação conflita com o estado atual."),
             [413] = ("Conteúdo muito grande", "O conteúdo excede o limite permitido."),
             [415] = ("Tipo de conteúdo não aceito", "O formato enviado não é aceito."),
@@ -18,6 +19,8 @@ public static class ProblemResponses
             [429] = ("Limite de tentativas atingido", "Tente novamente mais tarde."),
             [503] = ("Serviço temporariamente indisponível", "Tente novamente mais tarde."),
         };
+
+    public static bool IsPublicStatus(int statusCode) => Messages.ContainsKey(statusCode);
 
     public static IResult Create(HttpContext context, int statusCode)
     {

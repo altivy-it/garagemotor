@@ -41,7 +41,7 @@ export class SessionService {
 
   async signOut(): Promise<void> {
     const session = this.current();
-    await this.api.delete<void>('/sessions', session?.bearerToken);
+    await this.api.delete<void>('/sessions', { bearerToken: session?.bearerToken });
     this.current.set(null);
   }
 

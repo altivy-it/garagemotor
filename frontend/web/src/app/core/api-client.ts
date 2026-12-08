@@ -1,39 +1,99 @@
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, type Observable } from 'rxjs';
+import {
+  API_BASE_PATH,
+  ApiError,
+  assertCompatibleInstance,
+  assertIdempotencyKey,
+  ifMatchHeader,
+  type Instance,
+  parseInstance,
+  toApiError,
+} from './api-contract';
 
 interface CsrfResponse {
   requestToken: string;
 }
+
+export interface RequestOptions {
+  /** Sessão Android; na web a sessão é o cookie HttpOnly e o token nunca chega ao JavaScript. */
+  bearerToken?: string;
+}
+
+export interface CreateOptions extends RequestOptions {
+  /** UUID gerado uma vez por intenção de criação e reutilizado ao repetir após falha recuperável. */
+  idempotencyKey?: string;
+}
+
+export interface UpdateOptions extends RequestOptions {
+  version: number;
+}
+
+type MutationMethod = 'POST' | 'PUT' | 'DELETE';
+
+const publicMutations = ['/accounts', '/sessions', '/recovery-requests', '/recovery-confirmations'];
 
 @Injectable({ providedIn: 'root' })
 export class ApiClient {
   private readonly http = inject(HttpClient);
   private csrfRequest: Promise<string> | null = null;
 
-  get<T>(path: string, bearerToken?: string): Promise<T> {
-    return firstValueFrom(
+  /** Identidade pública e compatibilidade; incompatibilidade ou resposta inválida lança ApiError. */
+  async getInstance(): Promise<Instance> {
+    const body = await this.send(this.http.get<unknown>(this.url('/instance')));
+    return assertCompatibleInstance(parseInstance(body));
+  }
+
+  get<T>(path: string, options: RequestOptions = {}): Promise<T> {
+    return this.send(
       this.http.get<T>(this.url(path), {
-        headers: this.headers(bearerToken),
+        headers: this.headers(options.bearerToken),
         withCredentials: true,
       }),
     );
   }
 
-  async post<T>(path: string, body: unknown, bearerToken?: string): Promise<T> {
-    const headers = await this.headersForMutation('POST', path, bearerToken);
-    return firstValueFrom(
-      this.http.post<T>(this.url(path), body, { headers, withCredentials: true }),
-    );
+  async post<T>(path: string, body: unknown, options: CreateOptions = {}): Promise<T> {
+    let headers = await this.headersForMutation('POST', path, options.bearerToken);
+    if (options.idempotencyKey !== undefined) {
+      headers = headers.set('Idempotency-Key', assertIdempotencyKey(options.idempotencyKey));
+    }
+    return this.send(this.http.post<T>(this.url(path), body, { headers, withCredentials: true }));
   }
 
-  async delete<T>(path: string, bearerToken?: string): Promise<T> {
-    const headers = await this.headersForMutation('DELETE', path, bearerToken);
-    return firstValueFrom(this.http.delete<T>(this.url(path), { headers, withCredentials: true }));
+  async put<T>(path: string, body: unknown, options: UpdateOptions): Promise<T> {
+    const headers = (await this.headersForMutation('PUT', path, options.bearerToken)).set(
+      'If-Match',
+      ifMatchHeader(options.version),
+    );
+    return this.send(this.http.put<T>(this.url(path), body, { headers, withCredentials: true }));
+  }
+
+  async delete<T>(path: string, options: RequestOptions & { version?: number } = {}): Promise<T> {
+    let headers = await this.headersForMutation('DELETE', path, options.bearerToken);
+    if (options.version !== undefined) {
+      headers = headers.set('If-Match', ifMatchHeader(options.version));
+    }
+    return this.send(this.http.delete<T>(this.url(path), { headers, withCredentials: true }));
+  }
+
+  private async send<T>(request: Observable<T>): Promise<T> {
+    try {
+      return await firstValueFrom(request);
+    } catch (error: unknown) {
+      if (error instanceof HttpErrorResponse) {
+        throw toApiError(error.status, error.error, error.headers?.get('Retry-After'));
+      }
+      throw error;
+    }
   }
 
   private url(path: string): string {
-    return new URL(`api/v1${path}`, document.baseURI).pathname;
+    if (!path.startsWith('/') || path.includes('..') || path.includes('//')) {
+      throw new TypeError('API path must be relative to /api/v1.');
+    }
+    return new URL(`${API_BASE_PATH}${path}`, document.baseURI).pathname;
   }
 
   private headers(bearerToken?: string): HttpHeaders {
@@ -45,28 +105,20 @@ export class ApiClient {
   }
 
   private async headersForMutation(
-    method: 'POST' | 'DELETE',
+    method: MutationMethod,
     path: string,
     bearerToken?: string,
   ): Promise<HttpHeaders> {
     let headers = this.headers(bearerToken);
-    if (!bearerToken && !this.isPublicMutation(method, path)) {
-      const requestToken = await this.getCsrfToken();
-      headers = headers.set('X-CSRF-Token', requestToken);
+    if (!bearerToken && !(method === 'POST' && publicMutations.includes(path))) {
+      headers = headers.set('X-CSRF-Token', await this.getCsrfToken());
     }
     return headers;
   }
 
-  private isPublicMutation(method: 'POST' | 'DELETE', path: string): boolean {
-    return (
-      method === 'POST' &&
-      ['/accounts', '/sessions', '/recovery-requests', '/recovery-confirmations'].includes(path)
-    );
-  }
-
   private getCsrfToken(): Promise<string> {
     if (!this.csrfRequest) {
-      this.csrfRequest = firstValueFrom(
+      this.csrfRequest = this.send(
         this.http.get<CsrfResponse>(this.url('/csrf'), { withCredentials: true }),
       )
         .then((response) => response.requestToken)
@@ -78,3 +130,5 @@ export class ApiClient {
     return this.csrfRequest;
   }
 }
+
+export { ApiError };

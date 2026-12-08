@@ -1,6 +1,6 @@
 const config = {
   testDir: '.',
-  testMatch: ['integrated/**/*.spec.ts', 'contracts/openapi.spec.ts', '**/design-system/theme.spec.ts'],
+  testMatch: ['integrated/**/*.spec.ts', 'contracts/openapi.spec.ts', 'contracts/api-client.spec.ts', '**/design-system/theme.spec.ts'],
   fullyParallel: false,
   workers: 1,
   forbidOnly: true,

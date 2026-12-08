@@ -81,6 +81,7 @@ public static class SecurityConfiguration
                 policy.WithOrigins(origins)
                     .WithMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                     .WithHeaders("Content-Type", "Authorization", "If-Match", "Idempotency-Key", "X-CSRF-Token")
+                    .WithExposedHeaders("ETag", "Retry-After", "Location")
                     .AllowCredentials();
             }
         }));
