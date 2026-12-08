@@ -445,6 +445,26 @@
                     "$ref": "#/components/parameters/GarageId"
                 }
             ],
+            "get": {
+                "operationId": "listInvites",
+                "description": "Somente owner ativo. Convites da garagem com estado efetivo (expired derivado), mais recentes primeiro; nunca inclui código ou hash.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Cursor"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/InviteCollection"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
             "post": {
                 "operationId": "createInvite",
                 "parameters": [
@@ -2033,6 +2053,34 @@
                                     "type": "array",
                                     "items": {
                                         "$ref": "resources.schema.json#/$defs/MemberResource"
+                                    }
+                                },
+                                "nextCursor": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "InviteCollection": {
+                "description": "Coleção autorizada; limite padrão 50, máximo 100",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "items",
+                                "nextCursor"
+                            ],
+                            "properties": {
+                                "items": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "resources.schema.json#/$defs/InviteResource"
                                     }
                                 },
                                 "nextCursor": {

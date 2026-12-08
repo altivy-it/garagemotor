@@ -28,6 +28,9 @@ builder.Services.AddSingleton<AuditStore>();
 builder.Services.AddSingleton<GarageStore>();
 builder.Services.AddSingleton<VehicleStore>();
 builder.Services.AddGarageMotorSecurity(builder.Configuration);
+// Contrato JSON estrito: números não são aceitos como string (o padrão Web permitiria "2020" em year).
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.Strict);
 
 var migrationDataSource = NpgsqlDataSource.Create(migrationConnectionString);
 builder.Services.AddSingleton(migrationDataSource);
@@ -60,6 +63,8 @@ app.UseCors("GarageMotor");
 app.UseGarageMotorSecurity();
 app.MapInstanceEndpoints();
 app.MapIdentityEndpoints();
+app.MapGarageEndpoints();
+app.MapVehicleEndpoints();
 app.Run();
 
 internal static class IdentityStoreFactory

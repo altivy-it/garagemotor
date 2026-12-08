@@ -171,7 +171,7 @@ public sealed class GarageTests
             await editor.PutAsync($"api/v1/garages/{garage}/members/{reader.UserId}", new { role = "editor" }, readerMember.Version),
             HttpStatusCode.Forbidden);
         AssertProblem(await editor.DeleteAsync($"api/v1/garages/{garage}/members/{reader.UserId}", readerMember.Version), HttpStatusCode.Forbidden);
-        AssertProblem(await editor.DeleteAsync($"api/v1/garages/{garage}", garageVersion), HttpStatusCode.Forbidden);
+        // Exclusão de garagem (requestGarageDeletion) e seu papel exclusivo do owner são cobertos por T059/T063.
         Assert.Equal("reader", (await GetMemberAsync(owner, garage, reader.UserId)).Role);
     }
 

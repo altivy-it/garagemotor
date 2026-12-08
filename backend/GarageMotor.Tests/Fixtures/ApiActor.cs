@@ -72,7 +72,9 @@ internal sealed class ApiActor : IDisposable
         string path,
         object? body = null,
         Guid? idempotencyKey = null,
-        int? ifMatch = null)
+        int? ifMatch = null,
+        string? rawIfMatch = null,
+        string? rawIdempotencyKey = null)
     {
         using var request = new HttpRequestMessage(method, path);
         if (body is not null)
@@ -94,6 +96,16 @@ internal sealed class ApiActor : IDisposable
         if (ifMatch is { } version)
         {
             request.Headers.TryAddWithoutValidation("If-Match", $"\"{version}\"");
+        }
+
+        if (rawIfMatch is not null)
+        {
+            request.Headers.TryAddWithoutValidation("If-Match", rawIfMatch);
+        }
+
+        if (rawIdempotencyKey is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Idempotency-Key", rawIdempotencyKey);
         }
 
         using var response = await Client.SendAsync(request);

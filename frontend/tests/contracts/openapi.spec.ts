@@ -65,6 +65,7 @@ const expectedItemKinds: Record<string, string> = {
 const expectedCollectionKinds: Record<string, string> = {
   listGarages: 'garage',
   listMembers: 'member',
+  listInvites: 'invite',
   listVehicles: 'vehicle',
   listExpenses: 'expense',
   listFuelRecords: 'fuel',

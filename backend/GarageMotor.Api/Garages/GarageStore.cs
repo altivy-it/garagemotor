@@ -432,6 +432,47 @@ public sealed class GarageStore(Database database, OperationStore operations)
             : StoreResults.Fail<CreatedInvite>(mapped.Status);
     }
 
+    /// <summary>Convites da garagem para o owner, mais recentes primeiro, com estado efetivo; sem código ou hash.</summary>
+    public async Task<StoreResult<Page<InviteRecord>>> ListInvitesAsync(
+        Guid actorId,
+        Guid garageId,
+        int limit = DefaultPageSize,
+        PageCursor? after = null,
+        CancellationToken cancellationToken = default)
+    {
+        var size = ClampPageSize(limit);
+        return await ExecuteAsMemberAsync(actorId, garageId, async (connection, transaction, role, token) =>
+        {
+            if (role != GarageRole.Owner)
+            {
+                return StoreResults.Fail<Page<InviteRecord>>(StoreStatus.Forbidden);
+            }
+
+            await using var command = new NpgsqlCommand(
+                $"""
+                SELECT i.invite_id, i.garage_id, i.email_normalized, i.role, {EffectiveInviteState}, i.expires_utc, i.version, i.created_utc
+                FROM garagemotor.invites i
+                WHERE i.garage_id = @garage_id
+                  AND (@after_created IS NULL OR (i.created_utc, i.invite_id) < (@after_created, @after_id))
+                ORDER BY i.created_utc DESC, i.invite_id DESC
+                LIMIT @limit
+                """,
+                connection,
+                transaction);
+            command.Parameters.AddWithValue("garage_id", garageId);
+            AddCursor(command, after);
+            command.Parameters.AddWithValue("limit", size + 1);
+            var items = new List<(InviteRecord Invite, DateTime CreatedUtc)>();
+            await using var reader = await command.ExecuteReaderAsync(token);
+            while (await reader.ReadAsync(token))
+            {
+                items.Add((ReadInvite(reader), reader.GetDateTime(7)));
+            }
+
+            return StoreResults.Ok(ToPage(items, size, item => item.Invite, item => new PageCursor(item.CreatedUtc, item.Invite.Id)));
+        }, cancellationToken);
+    }
+
     /// <summary>Gera novo código para convite pendente e não expirado, invalidando o anterior, sem prorrogar o prazo.</summary>
     public Task<StoreResult<InviteCode>> IssueInviteCodeAsync(
         Guid actorId,
