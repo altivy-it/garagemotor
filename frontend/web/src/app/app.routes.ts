@@ -32,5 +32,12 @@ export const routes: Routes = [
     data: { section: 'members' },
     title: 'Membros · GarageMotor',
   },
+  {
+    path: 'garagens/:garageId/despesas',
+    component: GarageDetailComponent,
+    canActivate: [authGuard],
+    data: { section: 'expenses' },
+    title: 'Despesas · GarageMotor',
+  },
   { path: '**', redirectTo: '' },
 ];

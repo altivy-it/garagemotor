@@ -162,7 +162,11 @@ for (const viewport of [
       // Validação no formulário, com foco no primeiro campo inválido.
       await page.getByRole('button', { name: 'Registrar despesa' }).click();
       await expect(field(page, 'Veículo')).toBeFocused();
-      const vehicleOptions = await field(page, 'Veículo').locator('option').allTextContents();
+      // Lido pelo próprio select: a resolução encadeada form > label > option com evaluateAll derruba o
+      // processo de conteúdo do Firefox do runner (Page crashed), embora count() e o select funcionem.
+      const vehicleOptions = await field(page, 'Veículo').evaluate((select) =>
+        [...(select as HTMLSelectElement).options].map((option) => option.text),
+      );
       expect(vehicleOptions.map((option) => option.trim())).not.toContain('Carro antigo');
       await fillExpense(page, {
         vehicle: 'Carro',
