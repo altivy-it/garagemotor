@@ -42,6 +42,7 @@ import {
   todayLocal,
 } from '../expenses/money';
 import { formatOdometer, formatOdometerInput, parseOdometer } from '../fuel/fuel-format';
+import { AttachmentPanelComponent } from '../documents/attachment-panel.component';
 import { ConfirmDialog } from '../garages/confirm-dialog.component';
 import { focusFirstField } from '../garages/feedback';
 import { ReminderListComponent, dueText } from '../reminders/reminder-list.component';
@@ -101,6 +102,7 @@ const conflictMessage =
     GmStatus,
     ConfirmDialog,
     ReminderListComponent,
+    AttachmentPanelComponent,
   ],
   template: `
     @if (loading) {
@@ -372,25 +374,50 @@ const conflictMessage =
                   </td>
                   <td>{{ planLabel(record.attributes.planId) }}</td>
                   <td>
-                    @if (canWrite()) {
+                    <div class="item-actions">
+                      @if (canWrite()) {
+                        <button
+                          gm-button
+                          variant="ghost"
+                          type="button"
+                          [attr.aria-label]="
+                            'Corrigir manutenção de ' + date(record.attributes.completedOn)
+                          "
+                          (click)="openMaintenance(record)"
+                        >
+                          Corrigir
+                        </button>
+                      }
                       <button
                         gm-button
-                        variant="ghost"
+                        variant="text"
                         type="button"
-                        [attr.aria-label]="
-                          'Corrigir manutenção de ' + date(record.attributes.completedOn)
-                        "
-                        (click)="openMaintenance(record)"
+                        [attr.aria-label]="'Comprovantes de ' + record.attributes.description"
+                        [attr.aria-expanded]="attachmentsFor?.id === record.id"
+                        (click)="toggleAttachments(record)"
                       >
-                        Corrigir
+                        Comprovantes
                       </button>
-                    }
+                    </div>
                   </td>
                 </tr>
               }
             </tbody>
           </table>
         </div>
+      }
+
+      @if (attachmentsFor; as parent) {
+        <gm-attachment-panel
+          [garageId]="garageId()"
+          parentKind="maintenance"
+          [parentId]="parent.id"
+          [parentLabel]="parent.attributes.description"
+          [canWrite]="canWrite()"
+          (closed)="attachmentsFor = null"
+          (notice)="notice.emit($event)"
+          (failure)="failure.emit($event)"
+        />
       }
 
       <gm-confirm-dialog
@@ -528,6 +555,8 @@ export class MaintenanceSectionComponent implements OnInit {
   activeVehicles: Vehicle[] = [];
   vehicleOptions: SelectOption[] = [];
   records: Maintenance[] = [];
+  /** Manutenção cujos comprovantes estão abertos. */
+  attachmentsFor: Maintenance | null = null;
   plans: Plan[] = [];
   commitments: Commitment[] = [];
   reminders: Reminder[] = [];
@@ -618,6 +647,10 @@ export class MaintenanceSectionComponent implements OnInit {
   protected scheduleTitle(): string {
     if (this.editor === 'plan') return this.editingPlan ? 'Corrigir plano' : 'Novo plano';
     return 'Novo compromisso';
+  }
+
+  toggleAttachments(record: Maintenance): void {
+    this.attachmentsFor = this.attachmentsFor?.id === record.id ? null : record;
   }
 
   openMaintenance(record: Maintenance | null): void {
@@ -928,6 +961,8 @@ export class MaintenanceSectionComponent implements OnInit {
         label: vehicle.attributes.label,
       }));
       this.records = records;
+      const open = this.attachmentsFor;
+      this.attachmentsFor = open ? (records.find((item) => item.id === open.id) ?? null) : null;
       this.plans = plans;
       this.commitments = commitments;
       this.reminders = reminders;

@@ -29,6 +29,7 @@ import {
   type SelectOption,
 } from '../../design-system';
 import { SummaryPanelComponent } from '../dashboard/summary-panel.component';
+import { AttachmentPanelComponent } from '../documents/attachment-panel.component';
 import { ConfirmDialog } from '../garages/confirm-dialog.component';
 import { focusFirstField, isRecoverable } from '../garages/feedback';
 import {
@@ -80,6 +81,7 @@ const noFilter: ExpenseFilter = { from: null, to: null, vehicleId: null };
     GmStatus,
     ConfirmDialog,
     SummaryPanelComponent,
+    AttachmentPanelComponent,
   ],
   template: `
     @if (loading) {
@@ -274,8 +276,8 @@ const noFilter: ExpenseFilter = { from: null, to: null, vehicleId: null };
                     }
                   </td>
                   <td>
-                    @if (canEdit(expense)) {
-                      <div class="item-actions">
+                    <div class="item-actions">
+                      @if (canEdit(expense)) {
                         <button
                           gm-button
                           variant="ghost"
@@ -294,14 +296,38 @@ const noFilter: ExpenseFilter = { from: null, to: null, vehicleId: null };
                         >
                           Anular
                         </button>
-                      </div>
-                    }
+                      }
+                      <button
+                        gm-button
+                        variant="text"
+                        type="button"
+                        [attr.aria-label]="'Comprovantes de ' + expense.attributes.description"
+                        [attr.aria-expanded]="attachmentsFor?.id === expense.id"
+                        (click)="toggleAttachments(expense)"
+                      >
+                        Comprovantes
+                      </button>
+                    </div>
                   </td>
                 </tr>
               }
             </tbody>
           </table>
         </div>
+      }
+
+      @if (attachmentsFor; as parent) {
+        <gm-attachment-panel
+          [garageId]="garageId()"
+          parentKind="expense"
+          [parentId]="parent.id"
+          [parentLabel]="parent.attributes.description"
+          [canWrite]="canWrite()"
+          [writable]="parent.attributes.state === 'active'"
+          (closed)="attachmentsFor = null"
+          (notice)="notice.emit($event)"
+          (failure)="failure.emit($event)"
+        />
       }
 
       <gm-confirm-dialog
@@ -347,6 +373,8 @@ export class ExpenseSectionComponent implements OnInit {
   filterError = '';
   conflict = '';
   voidDetail: string | null = null;
+  /** Despesa cujos comprovantes estão abertos; segue a versão recarregada da lista. */
+  attachmentsFor: Expense | null = null;
   private voiding: Expense | null = null;
   private createKey = newUuid();
 
@@ -372,6 +400,10 @@ export class ExpenseSectionComponent implements OnInit {
 
   vehicleLabel(vehicleId: string): string {
     return this.vehicles.find((vehicle) => vehicle.id === vehicleId)?.attributes.label ?? '—';
+  }
+
+  toggleAttachments(expense: Expense): void {
+    this.attachmentsFor = this.attachmentsFor?.id === expense.id ? null : expense;
   }
 
   /** Só despesas manuais ativas são corrigidas aqui; as derivadas mudam com o registro de origem. */
@@ -573,6 +605,8 @@ export class ExpenseSectionComponent implements OnInit {
       this.vehicles = vehicles;
       this.activeVehicles = vehicles.filter((vehicle) => vehicle.attributes.state === 'active');
       this.expenses = expenses;
+      const open = this.attachmentsFor;
+      this.attachmentsFor = open ? (expenses.find((item) => item.id === open.id) ?? null) : null;
       this.summary = summary;
     } catch (error: unknown) {
       this.failure.emit(error);

@@ -278,7 +278,9 @@ for (const viewport of [
       const maintenanceExpense = dataRows(expenses).filter({ hasText: 'Troca de óleo' });
       await expect(maintenanceExpense).toHaveCount(1);
       await expect(maintenanceExpense).toContainText('Manutenção');
-      await expect(maintenanceExpense.getByRole('button')).toHaveCount(0);
+      await expect(
+        maintenanceExpense.getByRole('button').filter({ hasNotText: 'Comprovantes' }),
+      ).toHaveCount(0);
       expect(await pushCalls(page)).toEqual([]);
     } catch (error) {
       await attachFailure([owner], testInfo, `manutencao-${viewport.label}`);
@@ -406,7 +408,9 @@ test('leitor só consulta e o formulário de manutenção segue a ordem por tecl
       await expect(reader.page.getByRole('button', { name })).toHaveCount(0);
     }
     await expect(
-      dataRows(reader.page.getByRole('table', { name: 'Manutenções' })).getByRole('button'),
+      dataRows(reader.page.getByRole('table', { name: 'Manutenções' }))
+        .getByRole('button')
+        .filter({ hasNotText: 'Comprovantes' }),
     ).toHaveCount(0);
 
     // Teclado: foco visível, ordem dos campos e Escape no diálogo de conclusão.

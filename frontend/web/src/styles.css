@@ -931,3 +931,56 @@ input:focus-visible {
 .expense-table .item-actions {
   flex-wrap: nowrap;
 }
+
+/* Comprovantes (US5): lista por registro, envio pendente distinto de concluído e download protegido. */
+.attachment-panel {
+  margin-top: 16px;
+}
+
+.attachment-help {
+  margin: 0 0 12px;
+}
+
+.attachment-list {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.attachment-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--gm-line);
+  border-radius: var(--gm-radius);
+  background: var(--gm-surface);
+}
+
+.attachment-item--pending {
+  border-style: dashed;
+}
+
+.attachment-meta {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.attachment-name {
+  overflow-wrap: anywhere;
+}
+
+.attachment-upload {
+  display: grid;
+  gap: 6px;
+  max-width: 420px;
+}
+
+.attachment-upload input[type='file'] {
+  max-width: 100%;
+}

@@ -67,6 +67,35 @@ export class ApiClient {
     return this.send(this.http.post<T>(this.url(path), body, { headers, withCredentials: true }));
   }
 
+  /** Envio multipart (comprovantes): o navegador define o boundary; CSRF e Idempotency-Key como nas demais criações. */
+  async postForm<T>(path: string, body: FormData, options: CreateOptions = {}): Promise<T> {
+    let headers = await this.headersForMutation('POST', path, options.bearerToken);
+    if (options.idempotencyKey !== undefined) {
+      headers = headers.set('Idempotency-Key', assertIdempotencyKey(options.idempotencyKey));
+    }
+    return this.send(this.http.post<T>(this.url(path), body, { headers, withCredentials: true }));
+  }
+
+  /** Download autenticado como Blob, sem URL pública: a sessão (cookie ou bearer) vai em cada pedido. */
+  async getBlob(path: string, options: RequestOptions = {}): Promise<Blob> {
+    try {
+      return await firstValueFrom(
+        this.http.get(this.url(path), {
+          headers: this.headers(options.bearerToken),
+          withCredentials: true,
+          responseType: 'blob',
+        }),
+      );
+    } catch (error: unknown) {
+      if (error instanceof HttpErrorResponse) {
+        // O corpo de erro chega como Blob; o problem+json é lido para manter a mesma classificação.
+        const body = error.error instanceof Blob ? await readJson(error.error) : error.error;
+        throw toApiError(error.status, body, error.headers?.get('Retry-After'));
+      }
+      throw error;
+    }
+  }
+
   async put<T>(path: string, body: unknown, options: UpdateOptions): Promise<T> {
     const headers = (await this.headersForMutation('PUT', path, options.bearerToken)).set(
       'If-Match',
@@ -139,6 +168,14 @@ export class ApiClient {
         });
     }
     return this.csrfRequest;
+  }
+}
+
+async function readJson(blob: Blob): Promise<unknown> {
+  try {
+    return JSON.parse(await blob.text()) as unknown;
+  } catch {
+    return undefined;
   }
 }
 

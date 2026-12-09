@@ -315,7 +315,9 @@ for (const viewport of [
       });
       await expect(centralExpense).toContainText(brl('240,00'));
       await expect(centralExpense).toContainText('Combustível');
-      await expect(centralExpense.getByRole('button')).toHaveCount(0);
+      await expect(
+        centralExpense.getByRole('button').filter({ hasNotText: 'Comprovantes' }),
+      ).toHaveCount(0);
       await expect(dataRows(expenses).filter({ hasText: '15/02/2026' })).toContainText(
         brl('330,00'),
       );

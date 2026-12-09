@@ -269,7 +269,9 @@ for (const viewport of [
       const voided = expenseRow(page, 'IPVA moto');
       await expect(voided).toContainText('Anulada');
       await expect(voided).toContainText(brl('350,00'));
-      await expect(voided.getByRole('button')).toHaveCount(0);
+      await expect(voided.getByRole('button').filter({ hasNotText: 'Comprovantes' })).toHaveCount(
+        0,
+      );
       await expect(stat(page, 'Total no período')).toContainText(brl('1.280,06'));
       await expect(categoryTotal(page, 'Impostos')).not.toContainText(brl('350,00'));
 
@@ -312,7 +314,9 @@ test('leitor só consulta, conflito de edição é recuperável e garagem sem ve
     await expect(expenseRow(reader.page, 'Revisão')).toContainText(brl('500,00'));
     await expect(stat(reader.page, 'Total no período')).toContainText(brl('500,00'));
     await expect(reader.page.getByRole('button', { name: 'Registrar despesa' })).toHaveCount(0);
-    await expect(expenseRow(reader.page, 'Revisão').getByRole('button')).toHaveCount(0);
+    await expect(
+      expenseRow(reader.page, 'Revisão').getByRole('button').filter({ hasNotText: 'Comprovantes' }),
+    ).toHaveCount(0);
 
     // Editor abre a correção; o proprietário corrige antes; a gravação do editor é recusada sem sobrescrever.
     await openGarage(editor.page, 'Família Compartilhada');

@@ -317,7 +317,9 @@ for (const viewport of [
         hasText: 'Recarga pública em Eletroposto Centro',
       });
       await expect(publicExpense).toContainText(brl('50,00'));
-      await expect(publicExpense.getByRole('button')).toHaveCount(0);
+      await expect(
+        publicExpense.getByRole('button').filter({ hasNotText: 'Comprovantes' }),
+      ).toHaveCount(0);
       await expect(dataRows(expenses).filter({ hasText: 'Recarga em casa' })).toHaveCount(3);
       await expect(stat(page, 'Total no período')).toContainText(brl('112,30'));
       await expectNoHorizontalOverflow(page);
