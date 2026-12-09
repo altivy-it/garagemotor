@@ -30,10 +30,21 @@ import { categoryLabels, categoryOrder, formatBrl, formatDate } from '../expense
           <span class="stat-label">Consumo</span>
           @if (consumption(); as value) {
             <strong class="stat-value">{{ value }}</strong>
+            <span class="stat-note">{{ coverageNote() }}</span>
           } @else {
             <strong class="stat-value stat-value--muted">Indisponível</strong>
+            <span class="stat-note">{{ missingNote('combustível') }}</span>
           }
-          <span class="stat-note">{{ coverageNote() }}</span>
+        </div>
+        <div class="stat" role="group" aria-label="Eficiência">
+          <span class="stat-label">Eficiência</span>
+          @if (efficiency(); as value) {
+            <strong class="stat-value">{{ value }}</strong>
+            <span class="stat-note">{{ coverageNote() }}</span>
+          } @else {
+            <strong class="stat-value stat-value--muted">Indisponível</strong>
+            <span class="stat-note">{{ missingNote('recarga') }}</span>
+          }
         </div>
       </div>
       <h3 class="summary-subtitle" id="category-totals-title">Por categoria</h3>
@@ -72,10 +83,29 @@ export class SummaryPanelComponent {
     return value ? `${value.replace('.', ',')} km/l` : null;
   });
 
+  protected readonly efficiency = computed(() => {
+    const value = this.summary()?.efficiencyKmPerKwh;
+    return value ? `${value.replace('.', ',')} km/kWh` : null;
+  });
+
+  /**
+   * Motivo de um indicador sem número: sem nenhum intervalo válido, o motivo geral; com intervalos válidos de outra
+   * fonte (ou combustíveis distintos), o próprio indicador não tem intervalo comparável.
+   */
+  protected missingNote(source: 'combustível' | 'recarga'): string {
+    const summary = this.summary();
+    if (!summary || summary.coverage === 'unavailable' || summary.distanceKm === null) {
+      return this.coverageNote();
+    }
+    return source === 'combustível'
+      ? 'Sem intervalo comparável de tanque cheio a tanque cheio.'
+      : 'Sem intervalo de bateria cheia a bateria cheia.';
+  }
+
   protected readonly coverageNote = computed(() => {
     const summary = this.summary();
     if (!summary || summary.coverage === 'unavailable' || summary.distanceKm === null) {
-      return 'Sem distância registrada no período: é preciso um intervalo de tanque cheio a tanque cheio.';
+      return 'Sem distância registrada no período: é preciso um intervalo entre dois tanques ou baterias cheios.';
     }
     const range =
       summary.coveredFrom && summary.coveredTo

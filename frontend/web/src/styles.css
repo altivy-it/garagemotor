@@ -847,6 +847,21 @@ input:focus-visible {
   overflow-wrap: anywhere;
 }
 
+/* Recargas (US8): tarifa doméstica vigente e histórico. */
+.tariff-panel {
+  margin-bottom: 16px;
+}
+
+.tariff-current {
+  margin: 0 0 8px;
+}
+
+.tariff-history {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: var(--gm-ink-muted);
+}
+
 /* Abastecimentos (US3): o checkbox "Tanque cheio" alinha com a base dos campos da grade. */
 .form-grid > .gm-checkbox {
   display: flex;
