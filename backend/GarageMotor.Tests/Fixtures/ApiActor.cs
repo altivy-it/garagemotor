@@ -119,6 +119,48 @@ internal sealed class ApiActor : IDisposable
             response.Headers.CacheControl?.ToString());
     }
 
+    /// <summary>Mutação com corpo arbitrário (multipart dos comprovantes), com Origin/CSRF e cabeçalhos opcionais.</summary>
+    public async Task<ApiResponse> SendContentAsync(HttpMethod method, string path, HttpContent? content, Guid? idempotencyKey = null, int? ifMatch = null)
+    {
+        using var request = new HttpRequestMessage(method, path) { Content = content };
+        request.Headers.Add("Origin", Client.BaseAddress!.GetLeftPart(UriPartial.Authority));
+        request.Headers.Add("X-CSRF-Token", csrfToken);
+        if (idempotencyKey is { } key)
+        {
+            request.Headers.Add("Idempotency-Key", key.ToString("D"));
+        }
+
+        if (ifMatch is { } version)
+        {
+            request.Headers.TryAddWithoutValidation("If-Match", $"\"{version}\"");
+        }
+
+        using var response = await Client.SendAsync(request);
+        CaptureCookies(Client, response);
+        var text = await response.Content.ReadAsStringAsync();
+        return new ApiResponse(
+            response.StatusCode,
+            response.Content.Headers.ContentType?.MediaType,
+            response.Headers.ETag?.ToString(),
+            text,
+            response.Headers.CacheControl?.ToString());
+    }
+
+    /// <summary>Download binário com os cabeçalhos que o contrato exige (attachment, nosniff, sem cache).</summary>
+    public async Task<ApiDownload> DownloadAsync(string path)
+    {
+        using var response = await Client.GetAsync(path);
+        CaptureCookies(Client, response);
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        return new ApiDownload(
+            response.StatusCode,
+            bytes,
+            response.Content.Headers.ContentType?.MediaType,
+            response.Content.Headers.ContentDisposition,
+            response.Headers.TryGetValues("X-Content-Type-Options", out var sniff) ? string.Join(',', sniff) : null,
+            response.Headers.CacheControl?.ToString());
+    }
+
     public void Dispose() => Client.Dispose();
 
     private static void CaptureCookies(HttpClient client, HttpResponseMessage response)
@@ -156,6 +198,14 @@ internal sealed class ApiActor : IDisposable
         }
     }
 }
+
+internal sealed record ApiDownload(
+    HttpStatusCode Status,
+    byte[] Body,
+    string? MediaType,
+    System.Net.Http.Headers.ContentDispositionHeaderValue? Disposition,
+    string? NoSniff,
+    string? CacheControl);
 
 internal sealed record ApiResponse(HttpStatusCode Status, string? MediaType, string? ETag, string Body, string? CacheControl = null)
 {
