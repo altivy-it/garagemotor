@@ -57,6 +57,8 @@ builder.Services.AddSingleton(migrationDataSource);
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<PartitionManager>();
 builder.Services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<PartitionManager>());
+builder.Services.AddSingleton<FileReconciler>();
+builder.Services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<FileReconciler>());
 
 var app = builder.Build();
 app.UseForwardedHeaders();
