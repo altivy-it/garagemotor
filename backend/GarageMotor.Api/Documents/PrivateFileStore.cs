@@ -142,6 +142,7 @@ public partial class PrivateFileStore
         Root = Path.GetFullPath(root);
         StagingDirectory = Path.Combine(Root, "staging");
         ObjectsDirectory = Path.Combine(Root, "objects");
+        ExportsDirectory = Path.Combine(Root, "exports");
     }
 
     public string Root { get; }
@@ -149,6 +150,9 @@ public partial class PrivateFileStore
     public string StagingDirectory { get; }
 
     public string ObjectsDirectory { get; }
+
+    /// <summary>Exportações familiares prontas (24 horas), fora do backup operacional.</summary>
+    public string ExportsDirectory { get; }
 
     public static string NewStorageKey() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
 
@@ -164,6 +168,86 @@ public partial class PrivateFileStore
         }
 
         return Under(Path.Combine(GarageDirectory(garageId), storageKey));
+    }
+
+    public string ExportPath(Guid garageId, string storageKey)
+    {
+        if (!IsStorageKey(storageKey))
+        {
+            throw new ArgumentException("Invalid storage key.", nameof(storageKey));
+        }
+
+        return Under(Path.Combine(ExportsDirectory, garageId.ToString("N"), storageKey + ".zip"));
+    }
+
+    /// <summary>Cria o arquivo temporário (0600) de uma exportação; o nome final só existe depois de `CompleteExport`.</summary>
+    public FileStream CreateExportFile(Guid garageId, string storageKey)
+    {
+        var target = ExportPath(garageId, storageKey);
+        EnsureDirectory(ExportsDirectory);
+        EnsureDirectory(Path.GetDirectoryName(target)!);
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Share = FileShare.None, Options = FileOptions.Asynchronous };
+        if (!OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = PrivateFile;
+        }
+
+        return new FileStream(target + ".part", options);
+    }
+
+    public void CompleteExport(Guid garageId, string storageKey)
+    {
+        var target = ExportPath(garageId, storageKey);
+        File.Move(target + ".part", target, overwrite: false);
+    }
+
+    public FileStream? OpenExport(Guid garageId, string storageKey)
+    {
+        try
+        {
+            return new FileStream(ExportPath(garageId, storageKey), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    public void RemoveExport(Guid garageId, string storageKey)
+    {
+        var target = ExportPath(garageId, storageKey);
+        TryDelete(target);
+        TryDelete(target + ".part");
+    }
+
+    /// <summary>Remove comprovantes e exportações de uma garagem excluída; true quando nada mais existe.</summary>
+    public bool RemoveGarage(Guid garageId)
+    {
+        var removed = true;
+        foreach (var directory in new[] { GarageDirectory(garageId), Under(Path.Combine(ExportsDirectory, garageId.ToString("N"))) })
+        {
+            try
+            {
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, recursive: true);
+                }
+            }
+            catch (IOException)
+            {
+                removed = false;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                removed = false;
+            }
+        }
+
+        return removed;
     }
 
     /// <summary>
@@ -326,7 +410,7 @@ public partial class PrivateFileStore
         tailLength = keep + chunk.Length;
     }
 
-    private static void EnsureDirectory(string path)
+    internal static void EnsureDirectory(string path)
     {
         if (OperatingSystem.IsWindows())
         {
