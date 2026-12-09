@@ -235,6 +235,22 @@ public sealed class PartitionManager(
             $"CREATE TEMP TABLE {stageName} ON COMMIT DROP AS " +
             $"SELECT * FROM {qualifiedDefault} WHERE {columnName} >= {startBound} AND {columnName} < {endBound}",
             cancellationToken);
+        // Linhas da default mudam de partição por DELETE/INSERT. O PostgreSQL verifica uma FK que referencia a tabela
+        // particionada na partição de onde a linha sai (mesmo adiada), então o DELETE quebraria vínculos como
+        // abastecimento -> despesa. Com linhas a mover, essas FKs são retiradas e recriadas (com validação completa)
+        // nesta mesma transação, sob o lock exclusivo do pai; uma violação desfaz a criação inteira da partição.
+        var inboundForeignKeys = await StageHasRowsAsync(connection, transaction, stageName, cancellationToken)
+            ? await GetInboundForeignKeysAsync(connection, transaction, qualifiedParent, cancellationToken)
+            : [];
+        foreach (var foreignKey in inboundForeignKeys)
+        {
+            await ExecuteAsync(
+                connection,
+                transaction,
+                $"ALTER TABLE {foreignKey.Table} DROP CONSTRAINT {foreignKey.QuotedName}",
+                cancellationToken);
+        }
+
         await ExecuteAsync(
             connection,
             transaction,
@@ -283,9 +299,58 @@ public sealed class PartitionManager(
             $"ALTER TABLE {qualifiedParent} ATTACH PARTITION {qualifiedPartition} " +
             $"FOR VALUES FROM ({startBound}) TO ({endBound})",
             cancellationToken);
+        foreach (var foreignKey in inboundForeignKeys)
+        {
+            await ExecuteAsync(
+                connection,
+                transaction,
+                $"ALTER TABLE {foreignKey.Table} ADD CONSTRAINT {foreignKey.QuotedName} {foreignKey.Definition}",
+                cancellationToken);
+        }
 
         await EnsureChildIndexesAsync(connection, transaction, qualifiedParent, qualifiedPartition, cancellationToken);
     }
+
+    private static async Task<bool> StageHasRowsAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string stageName,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {stageName})", connection, transaction);
+        return await command.ExecuteScalarAsync(cancellationToken) is true;
+    }
+
+    /// <summary>
+    /// FKs de nível superior (não as clonadas em partições) que referenciam a tabela, com a definição exata para recriar.
+    /// A tabela de origem vem qualificada por regclass e o nome é citado; a definição vem do próprio catálogo.
+    /// </summary>
+    private static async Task<IReadOnlyList<InboundForeignKey>> GetInboundForeignKeysAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string qualifiedParent,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            $"""
+            SELECT conrelid::regclass::text, quote_ident(conname), pg_get_constraintdef(oid)
+            FROM pg_constraint
+            WHERE contype = 'f' AND confrelid = '{qualifiedParent}'::regclass AND conparentid = 0
+            ORDER BY conrelid::regclass::text, conname
+            """,
+            connection,
+            transaction);
+        var foreignKeys = new List<InboundForeignKey>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            foreignKeys.Add(new InboundForeignKey(reader.GetString(0), reader.GetString(1), reader.GetString(2)));
+        }
+
+        return foreignKeys;
+    }
+
+    private sealed record InboundForeignKey(string Table, string QuotedName, string Definition);
 
     private DateOnly GetCurrentMonthUtc()
     {

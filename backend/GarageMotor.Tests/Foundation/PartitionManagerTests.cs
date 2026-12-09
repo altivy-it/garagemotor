@@ -140,6 +140,8 @@ public sealed class PartitionManagerTests
             if (await ScalarAsync<bool>(connection, $"SELECT to_regclass('{partition}') IS NOT NULL") &&
                 await ScalarAsync<long>(connection, $"SELECT count(*) FROM {partition}") == 0)
             {
+                // Desanexar antes: partições de tabelas referenciadas por FK (despesas) não podem ser removidas anexadas.
+                await ExecuteAsync(connection, $"ALTER TABLE {PartitionManager.SchemaName}.{definition.TableName} DETACH PARTITION {partition}");
                 await ExecuteAsync(connection, $"DROP TABLE {partition}");
             }
         }

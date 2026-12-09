@@ -1,4 +1,5 @@
 using GarageMotor.Api.Expenses;
+using GarageMotor.Api.Fuel;
 using GarageMotor.Api.Garages;
 using GarageMotor.Api.Identity;
 using GarageMotor.Api.Infrastructure;
@@ -29,6 +30,7 @@ builder.Services.AddSingleton<AuditStore>();
 builder.Services.AddSingleton<GarageStore>();
 builder.Services.AddSingleton<VehicleStore>();
 builder.Services.AddSingleton<ExpenseStore>();
+builder.Services.AddSingleton<FuelStore>();
 builder.Services.AddSingleton<SummaryService>();
 builder.Services.AddGarageMotorSecurity(builder.Configuration);
 // Contrato JSON estrito: números não são aceitos como string (o padrão Web permitiria "2020" em year).
