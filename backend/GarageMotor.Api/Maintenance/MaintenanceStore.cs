@@ -213,8 +213,12 @@ public sealed class MaintenanceStore(GarageStore garages, OperationStore operati
                 await RequireActiveVehicleAsync(connection, transaction, garageId, normalized.VehicleId!.Value, token);
             }
 
+            // A manutenção muda primeiro, com o vínculo adiado; depois a despesa (criada, corrigida ou anulada).
             await ExecuteAsync(connection, transaction, "SET CONSTRAINTS ALL DEFERRED", token);
-            var (expenseId, expenseDate) = await ReconcileExpenseAsync(connection, transaction, existing, normalized, actorId, traceId, token);
+            var newExpenseId = existing.ExpenseId is null && normalized.AmountMinor is not null ? Guid.CreateVersion7() : (Guid?)null;
+            var (expenseId, expenseDate) = normalized.AmountMinor is null
+                ? ((Guid?)null, (DateOnly?)null)
+                : (existing.ExpenseId ?? newExpenseId, normalized.CompletedOn);
             var updated = new MaintenanceRecord(id, garageId, normalized.VehicleId!.Value, normalized.Kind!, normalized.Description!, normalized.CompletedOn!.Value, normalized.OdometerKm!.Value,
                 normalized.AmountMinor, existing.PlanId, expenseId, expenseDate, existing.Version + 1);
             await using (var command = new NpgsqlCommand(
@@ -236,6 +240,7 @@ public sealed class MaintenanceStore(GarageStore garages, OperationStore operati
                 }
             }
 
+            await ReconcileExpenseAsync(connection, transaction, existing, normalized, newExpenseId, actorId, traceId, token);
             await ExecuteAsync(connection, transaction, "SET CONSTRAINTS ALL IMMEDIATE", token);
             await audit.AppendAsync(connection, transaction, garageId, actorId, "updateMaintenance", id.ToString("D"), ChangedFields(existing, updated), traceId, token);
 
@@ -744,11 +749,12 @@ public sealed class MaintenanceStore(GarageStore garages, OperationStore operati
     }
 
     /// <summary>Despesa do custo: cria, corrige ou anula conforme o valor novo; devolve o vínculo resultante.</summary>
-    private async Task<(Guid? ExpenseId, DateOnly? ExpenseDate)> ReconcileExpenseAsync(
+    private async Task ReconcileExpenseAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         MaintenanceRecord existing,
         MaintenanceInput updated,
+        Guid? newExpenseId,
         Guid actorId,
         string? traceId,
         CancellationToken cancellationToken)
@@ -766,14 +772,14 @@ public sealed class MaintenanceStore(GarageStore garages, OperationStore operati
             AddExpenseKey(voiding, garageId, expenseId, existing.ExpenseDate!.Value, existing.Id, actorId);
             await voiding.ExecuteNonQueryAsync(cancellationToken);
             await audit.AppendAsync(connection, transaction, garageId, actorId, "voidExpense", expenseId.ToString("D"), ["state"], traceId, cancellationToken);
-            return (null, null);
+            return;
         }
 
-        if (existing.ExpenseId is null && updated.AmountMinor is { } amount)
+        if (newExpenseId is { } created && updated.AmountMinor is { } amount)
         {
-            var created = await InsertExpenseAsync(connection, transaction, garageId, existing.Id, updated.VehicleId!.Value, updated.CompletedOn!.Value, updated.Description!, amount, actorId, cancellationToken);
+            await InsertExpenseAsync(connection, transaction, garageId, existing.Id, updated.VehicleId!.Value, updated.CompletedOn!.Value, updated.Description!, amount, actorId, cancellationToken, created);
             await audit.AppendAsync(connection, transaction, garageId, actorId, "createExpense", created.ToString("D"), ExpenseFields, traceId, cancellationToken);
-            return (created, updated.CompletedOn);
+            return;
         }
 
         if (existing.ExpenseId is { } linked)
@@ -802,11 +808,7 @@ public sealed class MaintenanceStore(GarageStore garages, OperationStore operati
                 await correcting.ExecuteNonQueryAsync(cancellationToken);
                 await audit.AppendAsync(connection, transaction, garageId, actorId, "updateExpense", linked.ToString("D"), changes, traceId, cancellationToken);
             }
-
-            return (linked, updated.CompletedOn);
         }
-
-        return (null, null);
     }
 
     private static void AddExpenseKey(NpgsqlCommand command, Guid garageId, Guid expenseId, DateOnly expenseDate, Guid maintenanceId, Guid actorId)
@@ -818,9 +820,9 @@ public sealed class MaintenanceStore(GarageStore garages, OperationStore operati
         command.Parameters.AddWithValue("actor", actorId);
     }
 
-    private static async Task<Guid> InsertExpenseAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid garageId, Guid maintenanceId, Guid vehicleId, DateOnly spentOn, string description, long amount, Guid actorId, CancellationToken cancellationToken)
+    private static async Task<Guid> InsertExpenseAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid garageId, Guid maintenanceId, Guid vehicleId, DateOnly spentOn, string description, long amount, Guid actorId, CancellationToken cancellationToken, Guid? id = null)
     {
-        var expenseId = Guid.CreateVersion7();
+        var expenseId = id ?? Guid.CreateVersion7();
         await using var command = new NpgsqlCommand(
             """
             INSERT INTO garagemotor.expenses

@@ -1121,7 +1121,15 @@
                     "default": {
                         "$ref": "#/components/responses/Problem"
                     }
-                }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Cursor"
+                    }
+                ]
             },
             "post": {
                 "operationId": "createMaintenance",
@@ -1157,13 +1165,15 @@
                 },
                 {
                     "$ref": "#/components/parameters/Id"
-                },
-                {
-                    "$ref": "#/components/parameters/IfMatch"
                 }
             ],
             "put": {
                 "operationId": "updateMaintenance",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IfMatch"
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -1199,7 +1209,15 @@
                     "default": {
                         "$ref": "#/components/responses/Problem"
                     }
-                }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Cursor"
+                    }
+                ]
             },
             "post": {
                 "operationId": "createPlan",
@@ -1235,13 +1253,15 @@
                 },
                 {
                     "$ref": "#/components/parameters/Id"
-                },
-                {
-                    "$ref": "#/components/parameters/IfMatch"
                 }
             ],
             "put": {
                 "operationId": "updatePlan",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IfMatch"
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -1277,7 +1297,15 @@
                     "default": {
                         "$ref": "#/components/responses/Problem"
                     }
-                }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Cursor"
+                    }
+                ]
             },
             "post": {
                 "operationId": "createCommitment",
@@ -1313,13 +1341,15 @@
                 },
                 {
                     "$ref": "#/components/parameters/Id"
-                },
-                {
-                    "$ref": "#/components/parameters/IfMatch"
                 }
             ],
             "put": {
                 "operationId": "updateCommitment",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IfMatch"
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {

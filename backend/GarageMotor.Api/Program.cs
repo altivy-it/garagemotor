@@ -35,6 +35,7 @@ builder.Services.AddSingleton<ExpenseStore>();
 builder.Services.AddSingleton<FuelStore>();
 builder.Services.AddSingleton<ElectricChargeStore>();
 builder.Services.AddSingleton<MaintenanceStore>();
+builder.Services.AddSingleton<ReminderService>();
 builder.Services.AddSingleton<SummaryService>();
 builder.Services.AddGarageMotorSecurity(builder.Configuration);
 // Contrato JSON estrito: números não são aceitos como string (o padrão Web permitiria "2020" em year).
@@ -77,6 +78,7 @@ app.MapVehicleEndpoints();
 app.MapExpenseEndpoints();
 app.MapFuelEndpoints();
 app.MapChargingEndpoints();
+app.MapMaintenanceEndpoints();
 app.Run();
 
 internal static class IdentityStoreFactory

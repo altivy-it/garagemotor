@@ -4,7 +4,7 @@
 **Estado**: contrato proposto da Fase 1, sem endpoints implementados.
 **Contrato de máquina**: [openapi.json](openapi.json). **Tipos e limites**: [modelo de dados](../data-model.md).
 
-**Revisão**: 2026-11-09, alinhada à sessão de esclarecimento; sem endpoints implementados. 2026-12-08: entrega de convite por `issueInviteCode` e SMTP opcional e listagem `listInvites`, por decisão do owner. 2026-12-09: `getFuelRecord`, paginação de `listFuelRecords` e regras de consumo e sequência de odômetro (T037). 2026-12-09: regras de tarifa e recarga elétrica, `efficiencyKmPerKwh` no `Summary` e limite de energia (T043), pendentes de revisão do owner.
+**Revisão**: 2026-11-09, alinhada à sessão de esclarecimento; sem endpoints implementados. 2026-12-08: entrega de convite por `issueInviteCode` e SMTP opcional e listagem `listInvites`, por decisão do owner. 2026-12-09: `getFuelRecord`, paginação de `listFuelRecords` e regras de consumo e sequência de odômetro (T037). 2026-12-09: regras de tarifa e recarga elétrica, `efficiencyKmPerKwh` no `Summary` e limite de energia (T043), pendentes de revisão do owner. 2026-12-09: regras de manutenção, planos, compromissos e lembretes (T049), pendentes de revisão do owner.
 
 ## Protocolo e respostas
 
@@ -33,6 +33,16 @@ Ambas as operações exigem `q` com 1–200 caracteres, aceitam limite padrão 5
 A sequência por veículo é (data, odômetro) entre registros ativos. Leitura com odômetro maior que o de uma data posterior ou menor que o de uma data anterior exige `historicalReason`; sem ela a resposta é 422 com `type` `urn:garagemotor:problem:odometer-out-of-sequence`, para o cliente pedir a justificativa. Inclusão retroativa coerente não exige justificativa.
 
 Em `getSummary`, intervalo é de um tanque cheio ao seguinte, com volume e custo dos registros depois do primeiro até o último; vale somente com distância positiva, odômetro não decrescente e o mesmo combustível em todos os registros. No período, conta quando as duas pontas estão em [from, to]. `coverage` é `unavailable` sem intervalo válido, `complete` quando todo abastecimento do escopo pertence a um intervalo válido, nenhum é inválido e há um só combustível, e `partial` nos demais casos. `consumptionKmPerLiter` tem duas casas, `costPerKm` são reais por km com quatro, ambos arredondados para longe do zero; com combustíveis distintos entre intervalos válidos, km/l é null. Despesa manual de combustível não gera consumo.
+
+## Manutenção, planos, compromissos e lembretes
+
+`maintenance`, `plans` e `commitments` listam (limit/cursor), criam com `Idempotency-Key` e corrigem com `If-Match`; não há exclusão física: plano pausa ou conclui e compromisso é cancelado. Manutenção com `amountMinor` cria uma única despesa `category=maintenance`, `origin=maintenance`, com a descrição, o veículo e a data da manutenção; na correção, valor novo cria a despesa, valor retirado a anula e valor alterado a corrige; a despesa não é editável pelas rotas de despesas (422). Veículo ativo da garagem, senão 422.
+
+Plano e compromisso exigem `dueOn` ou `dueKm`; `intervalMonths` exige `dueOn` e `intervalKm` exige `dueKm`. Manutenção com `planId` (plano ativo do mesmo veículo, senão 422) conclui o ciclo: cada limite com recorrência avança a partir da conclusão (data + meses, com o fim de mês ajustado; odômetro + km) e os sem recorrência deixam de valer; sem recorrência alguma, o plano fica `completed`. Corrigir a conclusão mais recente recalcula; `planId` não muda na correção.
+
+`POST /garages/{garageId}/commitments/{id}/completion` (`completeCommitment`) exige `Idempotency-Key` e `If-Match`: grava data e odômetro, marca `completed` e, com recorrência, cria um único próximo ciclo a partir da conclusão; repetir a mesma chave devolve o resultado original. Concluir compromisso já concluído ou cancelado dá 409; `state=completed` não é aceito por PUT/POST.
+
+`GET /garages/{garageId}/reminders` (`listReminders`) projeta planos ativos e compromissos ativos ou concluídos, sem push. "Hoje" é a data no fuso da garagem. A última leitura do veículo é o registro ativo mais recente por data (e odômetro) entre abastecimentos, recargas e manutenções, devolvida em `lastReadingOn`/`lastReadingKm`, sem estimativa. `state`: `due` quando `dueOn` ≤ hoje ou a leitura ≥ `dueKm`; `upcoming` dentro de 30 dias ou 500 km; `unknown` para limite só por km sem leitura; `completed` para concluídos; fora da janela o item não aparece. Ordem: vencidos, próximos, desconhecidos e concluídos.
 
 ## Recargas elétricas
 

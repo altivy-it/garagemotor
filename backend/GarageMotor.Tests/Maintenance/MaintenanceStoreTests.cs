@@ -62,6 +62,30 @@ public sealed class MaintenanceValidationTests
     }
 }
 
+public sealed class ReminderClassificationTests
+{
+    private static readonly DateOnly Today = new(2026, 12, 9);
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(0, null, null, "due")]
+    [InlineData(-1, null, null, "due")]
+    [InlineData(30, null, null, "upcoming")]
+    [InlineData(31, null, null, null)]
+    [InlineData(null, 10_100, 9_600, "upcoming")]
+    [InlineData(null, 10_101, 9_600, null)]
+    [InlineData(null, 9_600, 9_600, "due")]
+    [InlineData(null, 1_000, null, "unknown")]
+    [InlineData(90, 9_500, 9_600, "due")]
+    [InlineData(10, 99_999, 1_000, "upcoming")]
+    [InlineData(90, 1_000, null, null)]
+    public void FirstLimitReachedWinsAndTheWindowIsThirtyDaysOrFiveHundredKm(int? dueInDays, int? dueKm, int? readingKm, string? expected)
+    {
+        var reading = readingKm is { } km ? new OdometerReading(Today.AddDays(-200), km) : null;
+        Assert.Equal(expected, ReminderService.Classify(dueInDays is { } days ? Today.AddDays(days) : null, dueKm, reading, Today));
+    }
+}
+
 /// <summary>T048 contra PostgreSQL real: restrições da 005, um único próximo ciclo sob conclusões concorrentes e papéis.</summary>
 [Collection(TestCollectionNames.Integration)]
 public sealed class MaintenanceStoreTests : IAsyncDisposable
