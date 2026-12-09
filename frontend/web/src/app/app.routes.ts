@@ -60,5 +60,12 @@ export const routes: Routes = [
     data: { section: 'expenses' },
     title: 'Despesas · GarageMotor',
   },
+  {
+    path: 'garagens/:garageId/busca',
+    component: GarageDetailComponent,
+    canActivate: [authGuard],
+    data: { section: 'search' },
+    title: 'Busca · GarageMotor',
+  },
   { path: '**', redirectTo: '' },
 ];

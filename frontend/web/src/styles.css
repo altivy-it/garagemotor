@@ -984,3 +984,37 @@ input:focus-visible {
 .attachment-upload input[type='file'] {
   max-width: 100%;
 }
+
+/* Busca (US7): registros por tipo e auditoria do owner. */
+.search-form {
+  display: grid;
+  gap: 12px;
+  max-width: 640px;
+}
+
+.search-results {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.search-item {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  padding: 12px 14px;
+  border: 1px solid var(--gm-line);
+  border-radius: var(--gm-radius);
+  background: var(--gm-surface);
+}
+
+.search-text,
+.search-id {
+  overflow-wrap: anywhere;
+}
+
+.search-audit {
+  margin-top: 24px;
+}

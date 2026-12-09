@@ -19,6 +19,7 @@ import { ExpenseSectionComponent } from '../expenses/expense-section.component';
 import { ChargingSectionComponent } from '../charging/charging-section.component';
 import { FuelSectionComponent } from '../fuel/fuel-section.component';
 import { MaintenanceSectionComponent } from '../maintenance/maintenance-section.component';
+import { SearchSectionComponent } from '../search/search-section.component';
 import { VehicleSectionComponent } from '../vehicles/vehicle-section.component';
 import { describeFailure, isSessionEnded } from './feedback';
 import { MemberSectionComponent } from './member-section.component';
@@ -33,6 +34,7 @@ import { roleNotices } from './labels';
   standalone: true,
   imports: [
     RouterLink,
+    SearchSectionComponent,
     GmEmptyState,
     GmStatus,
     VehicleSectionComponent,
@@ -94,6 +96,12 @@ import { roleNotices } from './labels';
             >Manutenção</a
           >
           <a
+            [routerLink]="['/garagens', garage.id, 'busca']"
+            [class.active]="section === 'search'"
+            [attr.aria-current]="section === 'search' ? 'page' : null"
+            >Busca</a
+          >
+          <a
             [routerLink]="['/garagens', garage.id, 'membros']"
             [class.active]="section === 'members'"
             [attr.aria-current]="section === 'members' ? 'page' : null"
@@ -146,6 +154,12 @@ import { roleNotices } from './labels';
               (notice)="showNotice($event)"
               (failure)="showFailure($event)"
             />
+          } @else if (section === 'search') {
+            <gm-search-section
+              [garageId]="garage.id"
+              [isOwner]="role === 'owner'"
+              (failure)="showFailure($event)"
+            />
           } @else {
             <gm-member-section
               [garage]="garage"
@@ -176,7 +190,8 @@ export class GarageDetailComponent implements OnInit {
   garage: Garage | null = null;
   members: Member[] = [];
   role: GarageRole | null = null;
-  section: 'vehicles' | 'fuel' | 'charging' | 'expenses' | 'maintenance' | 'members' = 'vehicles';
+  section: 'vehicles' | 'fuel' | 'charging' | 'expenses' | 'maintenance' | 'search' | 'members' =
+    'vehicles';
   loading = true;
   notFound = false;
   notice = '';
@@ -195,7 +210,7 @@ export class GarageDetailComponent implements OnInit {
   async ngOnInit(): Promise<void> {
     const section: unknown = this.route.snapshot.data['section'];
     this.section =
-      (['members', 'expenses', 'fuel', 'charging', 'maintenance'] as const).find(
+      (['members', 'expenses', 'fuel', 'charging', 'maintenance', 'search'] as const).find(
         (candidate) => candidate === section,
       ) ?? 'vehicles';
     this.notice = this.notices.take();
