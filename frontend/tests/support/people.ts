@@ -43,8 +43,9 @@ export async function signUpAndIn(
   viewport: { width: number; height: number },
   name: string,
   testInfo: TestInfo,
+  options: { timezoneId?: string } = {},
 ): Promise<Person> {
-  const context = await browser.newContext({ viewport, baseURL });
+  const context = await browser.newContext({ viewport, baseURL, ...options });
   const page = await context.newPage();
   const email = `gm-us2-${randomUUID()}@example.invalid`;
   const password = randomBytes(24).toString('hex');
