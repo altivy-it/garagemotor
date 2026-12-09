@@ -4,6 +4,7 @@ using GarageMotor.Api.Fuel;
 using GarageMotor.Api.Garages;
 using GarageMotor.Api.Identity;
 using GarageMotor.Api.Infrastructure;
+using GarageMotor.Api.Maintenance;
 using GarageMotor.Api.Operations;
 using GarageMotor.Api.Vehicles;
 using Microsoft.AspNetCore.Diagnostics;
@@ -33,6 +34,7 @@ builder.Services.AddSingleton<VehicleStore>();
 builder.Services.AddSingleton<ExpenseStore>();
 builder.Services.AddSingleton<FuelStore>();
 builder.Services.AddSingleton<ElectricChargeStore>();
+builder.Services.AddSingleton<MaintenanceStore>();
 builder.Services.AddSingleton<SummaryService>();
 builder.Services.AddGarageMotorSecurity(builder.Configuration);
 // Contrato JSON estrito: números não são aceitos como string (o padrão Web permitiria "2020" em year).

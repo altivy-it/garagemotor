@@ -183,7 +183,7 @@ public sealed class ElectricChargingMigrationTests : IAsyncDisposable
         Assert.NotEqual(Guid.Empty, aliceEv);
     }
 
-    /// <summary>Duas FKs (abastecimento e recarga) referenciam despesas: a virada retira e recria as duas.</summary>
+    /// <summary>Várias FKs (abastecimento, recarga, manutenção) referenciam despesas: a virada retira e recria todas.</summary>
     [Fact]
     [Trait("Category", "Integration")]
     public async Task CreatingTheMonthlyPartitionMovesChargesAndTheirExpensesOutOfTheDefault()
@@ -205,6 +205,11 @@ public sealed class ElectricChargingMigrationTests : IAsyncDisposable
         await using var transaction = await connection.BeginTransactionAsync();
         Assert.Equal("electric_charges_default", await ScalarAsync<string>(connection, transaction,
             "SELECT (SELECT relname::text FROM pg_class WHERE oid = c.tableoid) FROM garagemotor.electric_charges c WHERE charge_id = @c", ("c", charge)));
+        const string InboundForeignKeys =
+            "SELECT string_agg(conrelid::regclass::text || ':' || conname, ',' ORDER BY conrelid::regclass::text, conname) FROM pg_constraint WHERE contype = 'f' AND confrelid = 'garagemotor.expenses'::regclass AND conparentid = 0";
+        var before = await ScalarAsync<string>(connection, transaction, InboundForeignKeys);
+        Assert.Contains("electric_charges_expense", before, StringComparison.Ordinal);
+        Assert.Contains("fuel_records_expense", before, StringComparison.Ordinal);
         await PartitionManager.EnsureMonthlyPartitionAsync(connection, transaction, PartitionManager.SchemaName, "expenses", "spent_on", month);
         await PartitionManager.EnsureMonthlyPartitionAsync(connection, transaction, PartitionManager.SchemaName, "electric_charges", "occurred_on", month);
         var suffix = month.ToString("yyyyMM", CultureInfo.InvariantCulture);
@@ -212,8 +217,8 @@ public sealed class ElectricChargingMigrationTests : IAsyncDisposable
             "SELECT (SELECT relname::text FROM pg_class WHERE oid = c.tableoid) FROM garagemotor.electric_charges c WHERE charge_id = @c", ("c", charge)));
         Assert.Equal($"expenses_{suffix}", await ScalarAsync<string>(connection, transaction,
             "SELECT (SELECT relname::text FROM pg_class WHERE oid = e.tableoid) FROM garagemotor.expenses e WHERE expense_id = @e", ("e", expense)));
-        Assert.Equal(2L, await ScalarAsync<long>(connection, transaction,
-            "SELECT count(*) FROM pg_constraint WHERE contype = 'f' AND confrelid = 'garagemotor.expenses'::regclass AND conparentid = 0"));
+        // Todas as FKs que referenciam despesas (abastecimento, recarga e manutenção) voltam depois da virada.
+        Assert.Equal(before, await ScalarAsync<string>(connection, transaction, InboundForeignKeys));
         var blocked = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(connection, transaction,
             "DELETE FROM garagemotor.expenses WHERE expense_id = @e", ("e", expense)));
         Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, blocked.SqlState);
