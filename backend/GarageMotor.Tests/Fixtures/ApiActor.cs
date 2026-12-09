@@ -116,7 +116,8 @@ internal sealed class ApiActor : IDisposable
             response.Content.Headers.ContentType?.MediaType,
             response.Headers.ETag?.ToString(),
             text,
-            response.Headers.CacheControl?.ToString());
+            response.Headers.CacheControl?.ToString(),
+            response.Headers.RetryAfter?.ToString());
     }
 
     /// <summary>Mutação com corpo arbitrário (multipart dos comprovantes), com Origin/CSRF e cabeçalhos opcionais.</summary>
@@ -207,7 +208,7 @@ internal sealed record ApiDownload(
     string? NoSniff,
     string? CacheControl);
 
-internal sealed record ApiResponse(HttpStatusCode Status, string? MediaType, string? ETag, string Body, string? CacheControl = null)
+internal sealed record ApiResponse(HttpStatusCode Status, string? MediaType, string? ETag, string Body, string? CacheControl = null, string? RetryAfter = null)
 {
     public JsonElement Json
     {
