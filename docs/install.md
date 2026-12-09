@@ -78,6 +78,52 @@ Estado observado inicialmente em 2026-11-11: `web-e2e` retornou `blocked`, exit 
 
 Cadastro/login reais, cookies/CSRF/origem pelo proxy, migrations, recuperação e sessão persistida ainda precisam de validação com banco real. Depois de confirmar o contexto e a origem pública, alinhar os runners integrados às redes/URL compartilhadas antes de executar; a configuração anterior `garagemotor_application`/`http://nginx:8080` não representa a plataforma compartilhada. Os testes do fixture isolado e de API deliberadamente indisponível não substituem essas jornadas integradas. Android, assinatura, integração de vault/GitHub e o restante da T067 permanecem fora deste recorte.
 
+## Exportação, Exclusão, Backup e Restauração (US6, 2026-12-09)
+
+**Exportação e exclusão pela aplicação.** O owner usa a seção **Dados** da garagem: a exportação gera um `.zip` com os dados e comprovantes e fica disponível por 24 horas; a exclusão exige digitar o nome da garagem, vale para todos os membros e elimina dados, comprovantes e cópias gerenciadas em até 30 dias. Exportações já baixadas e outras cópias particulares não são alcançadas pelo app.
+
+**Backup operacional** (não há endpoint HTTP para isso):
+
+```bash
+pwsh -NoProfile -File tools/scripts/backup.ps1 -Destination <diretório-do-operador> [-RetentionDays 30] [-Prune]
+pwsh -NoProfile -File tools/scripts/backup.ps1 -Destination <diretório-do-operador> -PruneOnly
+```
+
+- A ferramenta roda na imagem da API, com o arquivo externo entregue pelo Podman; o script não lê nem exibe o conteúdo. Com a API no ar, pede a pausa de escrita (503 com `Retry-After`), espera a API drenar e confirmar, grava o snapshot e libera a pausa, inclusive em falha.
+- A cópia (`garagemotor-<UTC>`) contém o schema de domínio em CSV, os comprovantes prontos, `manifest.json` com SHA-256 de cada arquivo e `manifest.sha256`. Ela é gravada como `.creating` e só recebe o nome final depois do manifesto. Sessões, códigos de recuperação, tentativas, exportações de 24 h e o schema operacional `garagemotor_ops` ficam fora da cópia, assim como garagens com pedido de exclusão.
+- Comprovante pronto sem arquivo íntegro no volume bloqueia o backup (`attachment-integrity`): corrija a origem pela reconciliação em vez de aceitar uma cópia incompleta.
+- Execute `-Prune` ou `-PruneOnly` ao menos diariamente. Cópias vencidas são removidas. Cópias com garagem excluída são reprocessadas sem ela, com o mesmo ponto de recuperação e as demais garagens, e cada remoção é confirmada no catálogo. A ferramenta falha (`copies-overdue`) se alguma cópia ainda disponível passou do prazo efetivo; isso é incidente, não extensão de retenção.
+- O destino das cópias fica fora do repositório. O operador responde pelas cópias que gerencia e pela cópia independente das chaves do Data Protection (volume `garagemotor-api-keys` mais o certificado externo), necessárias para autenticar o estado das exclusões numa restauração sem a origem.
+
+**Restauração:**
+
+```bash
+# Ensaio: restaura num banco isolado garagemotor_restore_<UTC> e num volume novo, valida e descarta.
+pwsh -NoProfile -File tools/scripts/restore.ps1 -BackupPath <cópia> -DiscardAfterValidation
+# Com a origem indisponível: artefato independente da autoridade de exclusões (ops deletion-state), com no máximo 15 minutos.
+pwsh -NoProfile -File tools/scripts/restore.ps1 -BackupPath <cópia> -DeletionStatePath <artefato>
+# Promoção, só depois de validar: para a API, troca banco e arquivos e preserva os anteriores para retorno.
+pwsh -NoProfile -File tools/scripts/restore.ps1 -BackupPath <cópia> -Promote
+```
+
+- A restauração nunca escreve sobre a origem. Antes de qualquer escrita no destino, ela confere:
+  - a cópia (manifesto e checksums, sem arquivos extras);
+  - o estado atual das exclusões, que fica fora do dump. Ele precisa ser autenticado pelo Data Protection da instância, ser da mesma origem, cobrir desde antes do snapshot, estar atualizado e ter a mesma sequência da origem quando ela está disponível;
+  - o destino vazio;
+  - o schema.
+- Em seguida, reaplica as exclusões posteriores ao snapshot, invalida sessões e códigos e grava a autoridade e o catálogo vindos do artefato. Qualquer bloqueio remove o destino isolado.
+- O perfil `restore` (`tools/scripts/validate-feature.ps1 -Profile restore`) executa esses cenários num PostgreSQL efêmero (rede interna, dados em `tmpfs`, senhas geradas e descartadas), sem tocar o banco compartilhado.
+
+**Pacote local:**
+
+```bash
+pwsh -NoProfile -File tools/scripts/package-local.ps1 [-Output <diretório>]
+```
+
+- Gera, em `dist/package/` (ignorado pelo Git), as imagens de produção da API e da web em OCI, a fonte do commit atual, `LICENSE`, `NOTICE.md`, este guia, o lock de imagens, o contrato (`openapi.json` com `resources.schema.json` no mesmo diretório) e `SHA256SUMS`.
+- O smoke confere que todo `$ref` externo do contrato resolve, que os avisos estão nas imagens, que não há configuração privada embutida, que a ferramenta operacional responde sem credenciais e que a configuração do nginx da web é válida.
+- Nada é publicado. Assinatura Android, loja e release dependem de decisão e evidência humanas.
+
 ## Diagnóstico e Recuperação
 
 Se o preflight indicar configuração ausente, verificar somente existência/permissões do caminho externo aprovado; não imprimir valores ou logs integrais. Se a API recusar conexão, conferir por processo seguro se o banco/roles/migration foram preparados, sem trocar para credenciais administrativas como atalho. Interromper serviços sem apagar volumes e encaminhar ao operador responsável quando credenciais ou estado prévio do banco não forem conhecidos. Não reemitir chaves, sobrescrever configuração ou aceitar termos adicionais automaticamente.
