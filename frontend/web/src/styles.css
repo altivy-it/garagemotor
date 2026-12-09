@@ -847,6 +847,55 @@ input:focus-visible {
   overflow-wrap: anywhere;
 }
 
+/* Manutenção (US4): lembretes com critério e leitura, planos e compromissos. */
+.reminder-panel,
+.schedule-panel {
+  margin-bottom: 16px;
+}
+
+.reminder-list,
+.schedule-list {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reminder-item,
+.schedule-item {
+  padding: 12px 14px;
+  border: 1px solid var(--gm-line);
+  border-radius: var(--gm-radius);
+  background: var(--gm-surface);
+}
+
+.schedule-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.reminder-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.reminder-item p,
+.schedule-item p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.dialog-fields {
+  margin: 8px 0 16px;
+}
+
 /* Recargas (US8): tarifa doméstica vigente e histórico. */
 .tariff-panel {
   margin-bottom: 16px;

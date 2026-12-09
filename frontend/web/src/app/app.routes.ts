@@ -47,6 +47,13 @@ export const routes: Routes = [
     title: 'Recargas · GarageMotor',
   },
   {
+    path: 'garagens/:garageId/manutencao',
+    component: GarageDetailComponent,
+    canActivate: [authGuard],
+    data: { section: 'maintenance' },
+    title: 'Manutenção · GarageMotor',
+  },
+  {
     path: 'garagens/:garageId/despesas',
     component: GarageDetailComponent,
     canActivate: [authGuard],

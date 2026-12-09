@@ -21,6 +21,7 @@ let nextId = 0;
       @if (detail()) {
         <p>{{ detail() }}</p>
       }
+      <ng-content />
       <div class="dialog-actions">
         <button gm-button variant="secondary" type="button" (click)="close()">Cancelar</button>
         <button
@@ -40,6 +41,8 @@ export class ConfirmDialog {
   readonly confirmLabel = input.required<string>();
   readonly detail = input<string | null>(null);
   readonly danger = input(false);
+  /** Com campos projetados, quem usa decide quando fechar (por exemplo, só depois de validar e salvar). */
+  readonly closeOnConfirm = input(true);
   readonly confirmed = output<void>();
   protected readonly titleId = `gm-confirm-${++nextId}`;
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
@@ -55,7 +58,7 @@ export class ConfirmDialog {
   }
 
   protected accept(): void {
-    this.close();
+    if (this.closeOnConfirm()) this.close();
     this.confirmed.emit();
   }
 
