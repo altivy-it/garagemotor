@@ -18,6 +18,12 @@ var logUnhandledRequest = LoggerMessage.Define<string, string>(
     LogLevel.Error,
     new EventId(5000, "UnhandledHttpRequest"),
     "Unhandled HTTP request failed: {ExceptionType}; trace {TraceId}.");
+// Ferramenta operacional (backup, restauração, retenção) executada pelos scripts em container; não sobe a API.
+if (args.Length > 0 && args[0] == "ops")
+{
+    return await GarageMotor.Api.Operations.Backup.OperationsCommand.RunAsync(args[1..]);
+}
+
 var builder = WebApplication.CreateBuilder(args);
 var runtimeConnectionString = builder.Configuration.GetConnectionString("GarageMotor");
 var migrationConnectionString = builder.Configuration.GetConnectionString("GarageMotorMigrations");
@@ -105,7 +111,8 @@ app.MapMaintenanceEndpoints();
 app.MapDocumentEndpoints();
 app.MapSearchEndpoints();
 app.MapExportEndpoints();
-app.Run();
+await app.RunAsync();
+return 0;
 
 internal static class IdentityStoreFactory
 {

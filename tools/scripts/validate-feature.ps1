@@ -168,7 +168,7 @@ function Get-MissingProfileArtifacts {
         "web-e2e" { @("deploy/Dockerfile.api", "deploy/Dockerfile.web", "tools/scripts/start-local.ps1", "frontend/tests/shared.playwright.config.ts", "frontend/tests/integrated/run-shared-tests.cjs", "frontend/tests/integrated/auth-session.spec.ts") }
         "android" { @("tools/scripts/test-android.ps1", "frontend/web/android") }
         "load" { @("deploy/Dockerfile.api", "tools/scripts/start-local.ps1", "backend/GarageMotor.Tests/Performance/history-workload.json") }
-        "restore" { @("tools/scripts/restore.ps1", "backend/GarageMotor.Api/Migrations/001_identity_and_operations.sql") }
+        "restore" { @("tools/scripts/restore.ps1", "tools/scripts/backup.ps1", "tools/scripts/test-restore.ps1", "backend/GarageMotor.Tests/Operations/BackupRestoreTests.cs", "backend/GarageMotor.Api/Migrations/001_identity_and_operations.sql") }
     }
 
     $missing = @($requiredPaths | Where-Object { -not (Test-Path -LiteralPath (Join-Path $repositoryRoot $_)) })
@@ -353,7 +353,10 @@ try {
             }
             "android" { Invoke-LocalScript -Path "tools/scripts/test-android.ps1" -Arguments @("-Engine", $Engine) }
             "load" { Invoke-ContainerCommand -Component "dotnet-sdk-lockfile-runner" -WorkingDirectory "/workspace" -CommandArguments @("dotnet", "test", "backend/GarageMotor.Tests/GarageMotor.Tests.csproj", "--filter-trait", "Category=Load", "--property:RestoreLockedMode=true") -Network @("identity-client", "identity-global") -UseSecretFile -NuGetCache -SharedGateway }
-            "restore" { Invoke-LocalScript -Path "tools/scripts/restore.ps1" -Arguments @("-Engine", $Engine) }
+            "restore" {
+                Ensure-NuGetCache
+                Invoke-LocalScript -Path "tools/scripts/test-restore.ps1" -Arguments @("-Engine", $Engine)
+            }
         }
     }
     finally {
