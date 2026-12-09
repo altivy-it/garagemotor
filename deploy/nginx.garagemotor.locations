@@ -15,6 +15,8 @@ location ^~ /garagemotor/api/v1/ {
     proxy_set_header X-Forwarded-Prefix /garagemotor;
     proxy_connect_timeout 5s;
     proxy_read_timeout 60s;
+    # Comprovantes: até 10 MiB por arquivo mais o envelope multipart; a API aplica o limite exato por rota.
+    client_max_body_size 11m;
 }
 
 location ^~ /garagemotor/ {

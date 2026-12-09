@@ -1519,6 +1519,25 @@
                     "$ref": "#/components/parameters/GarageId"
                 }
             ],
+            "get": {
+                "operationId": "listAttachments",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ParentKind"
+                    },
+                    {
+                        "$ref": "#/components/parameters/ParentId"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/AttachmentCollection"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
             "post": {
                 "operationId": "createAttachment",
                 "parameters": [
@@ -1551,9 +1570,10 @@
                                     "file": {
                                         "type": "string",
                                         "contentEncoding": "binary",
-                                        "description": "PDF/JPEG/PNG; até 10 MiB; limite de cinco por pai"
+                                        "description": "PDF/JPEG/PNG; até 10 MiB (413 acima); tipo declarado e extensão concordantes (415) e conteúdo do tipo (422 attachment-content); limite de cinco por pai (422 attachment-limit)"
                                     }
-                                }
+                                },
+                                "additionalProperties": false
                             }
                         }
                     }
@@ -1798,6 +1818,26 @@
             "VehicleFilter": {
                 "name": "vehicleId",
                 "in": "query",
+                "schema": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            },
+            "ParentKind": {
+                "name": "parentKind",
+                "in": "query",
+                "required": true,
+                "schema": {
+                    "enum": [
+                        "expense",
+                        "maintenance"
+                    ]
+                }
+            },
+            "ParentId": {
+                "name": "parentId",
+                "in": "query",
+                "required": true,
                 "schema": {
                     "type": "string",
                     "format": "uuid"
@@ -2434,6 +2474,34 @@
                                     "type": "array",
                                     "items": {
                                         "$ref": "resources.schema.json#/$defs/ReminderResource"
+                                    }
+                                },
+                                "nextCursor": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "AttachmentCollection": {
+                "description": "Coleção autorizada dos comprovantes não removidos do pai; até cinco, sem paginação (nextCursor sempre null)",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "items",
+                                "nextCursor"
+                            ],
+                            "properties": {
+                                "items": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "resources.schema.json#/$defs/AttachmentResource"
                                     }
                                 },
                                 "nextCursor": {

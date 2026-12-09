@@ -38,8 +38,10 @@ services:
       Security__DataProtection__KeysPath: /var/lib/garagemotor/keys
       Security__DataProtection__CertificateBase64: ${GARAGEMOTOR_DATA_PROTECTION_CERTIFICATE_BASE64:?Certificado externo obrigatório}
       Security__DataProtection__CertificatePassword: ${GARAGEMOTOR_DATA_PROTECTION_CERTIFICATE_PASSWORD:?Proteção externa obrigatória}
+      Storage__AttachmentsPath: /var/lib/garagemotor/files
     volumes:
       - garagemotor-api-keys:/var/lib/garagemotor/keys
+      - garagemotor-api-files:/var/lib/garagemotor/files
     expose:
       - "8080"
     networks:
@@ -60,3 +62,4 @@ networks:
 
 volumes:
   garagemotor-api-keys:
+  garagemotor-api-files:

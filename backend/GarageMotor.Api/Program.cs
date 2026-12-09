@@ -1,4 +1,5 @@
 using GarageMotor.Api.Charging;
+using GarageMotor.Api.Documents;
 using GarageMotor.Api.Expenses;
 using GarageMotor.Api.Fuel;
 using GarageMotor.Api.Garages;
@@ -37,6 +38,15 @@ builder.Services.AddSingleton<ElectricChargeStore>();
 builder.Services.AddSingleton<MaintenanceStore>();
 builder.Services.AddSingleton<ReminderService>();
 builder.Services.AddSingleton<SummaryService>();
+// Comprovantes: volume privado obrigatório, fora da raiz web; o caminho nunca chega ao cliente.
+var attachmentsPath = builder.Configuration["Storage:AttachmentsPath"];
+if (string.IsNullOrWhiteSpace(attachmentsPath) || !Path.IsPathFullyQualified(attachmentsPath))
+{
+    throw new InvalidOperationException("Storage:AttachmentsPath must be an absolute private directory.");
+}
+
+builder.Services.AddSingleton(new PrivateFileStore(attachmentsPath));
+builder.Services.AddSingleton<DocumentStore>();
 builder.Services.AddGarageMotorSecurity(builder.Configuration);
 // Contrato JSON estrito: números não são aceitos como string (o padrão Web permitiria "2020" em year).
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -79,6 +89,7 @@ app.MapExpenseEndpoints();
 app.MapFuelEndpoints();
 app.MapChargingEndpoints();
 app.MapMaintenanceEndpoints();
+app.MapDocumentEndpoints();
 app.Run();
 
 internal static class IdentityStoreFactory
