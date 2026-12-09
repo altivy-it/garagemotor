@@ -297,6 +297,58 @@ public sealed class ExpenseStoreTests : IAsyncDisposable
         Assert.Equal(PostgresErrorCodes.CheckViolation, currency.SqlState);
     }
 
+    /// <summary>
+    /// T033: mover a data financeira atualiza na mesma transação quem referencia a despesa pela chave
+    /// (expense_id, spent_on, garage_id), e o rollback devolve partição, vínculo, versão e auditoria ao estado anterior.
+    /// A referência fica num schema descartável criado e desfeito dentro da própria transação.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task MovingTheFinancialDateCascadesToReferencesAndRollsBackCompletely()
+    {
+        var (owner, garageId, _, _) = await CreateFamilyAsync("expense-store-rollback");
+        var car = await CreateVehicleAsync(owner, garageId, "Carro");
+        var expenseId = (await expenses.CreateExpenseAsync(owner, garageId, Guid.NewGuid(), Input(car, new DateOnly(2026, 2, 10), "Abastecimento", 25000, "fuel"))).Value!.Response.ResourceId!.Value;
+        var auditBefore = await AuditTrailAsync(garageId, expenseId.ToString("D"));
+        var schema = $"gm_ref_{Guid.NewGuid():N}";
+
+        await using (var dataSource = RealEnvironment.CreateMigrationDataSource())
+        await using (var connection = await dataSource.OpenConnectionAsync())
+        await using (var transaction = await connection.BeginTransactionAsync())
+        {
+            await ExecuteAsync(connection, transaction, $"""
+                CREATE SCHEMA "{schema}";
+                CREATE TABLE "{schema}".expense_refs (
+                    ref_id uuid PRIMARY KEY,
+                    expense_id uuid NOT NULL,
+                    expense_date date NOT NULL,
+                    garage_id uuid NOT NULL,
+                    FOREIGN KEY (expense_id, expense_date, garage_id)
+                        REFERENCES garagemotor.expenses (expense_id, spent_on, garage_id) ON UPDATE CASCADE
+                );
+                INSERT INTO "{schema}".expense_refs VALUES (gen_random_uuid(), @e, DATE '2026-02-10', @g);
+                UPDATE garagemotor.expenses SET spent_on = DATE '2026-03-10', version = version + 1
+                WHERE garage_id = @g AND expense_id = @e;
+                """, ("e", expenseId), ("g", garageId));
+            Assert.Equal("2026-03-10", await ScalarAsync<string>(connection, transaction,
+                $"SELECT expense_date::text FROM \"{schema}\".expense_refs WHERE expense_id = @e", ("e", expenseId)));
+            Assert.Equal("expenses_202603", await ScalarAsync<string>(connection, transaction,
+                "SELECT (SELECT relname::text FROM pg_class WHERE oid = e.tableoid) FROM garagemotor.expenses e WHERE expense_id = @e", ("e", expenseId)));
+
+            // A chave composta impede um vínculo que não corresponda à data atual da despesa.
+            var dangling = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(connection, transaction,
+                $"INSERT INTO \"{schema}\".expense_refs VALUES (gen_random_uuid(), @e, DATE '2026-02-10', @g)", ("e", expenseId), ("g", garageId)));
+            Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, dangling.SqlState);
+            await transaction.RollbackAsync();
+        }
+
+        Assert.Equal("garagemotor.expenses_202602", await PartitionOfAsync(expenseId));
+        var reread = (await expenses.GetExpenseAsync(owner, garageId, expenseId)).Value!;
+        Assert.Equal((new DateOnly(2026, 2, 10), 1L, 25000L), (reread.SpentOn, reread.Version, reread.AmountMinor));
+        Assert.Equal(0L, await CountAsync("SELECT count(*) FROM pg_namespace WHERE nspname = @s", ("s", schema)));
+        Assert.Equal(auditBefore, await AuditTrailAsync(garageId, expenseId.ToString("D")));
+    }
+
     [Fact]
     [Trait("Category", "Integration")]
     public async Task ExpenseMigrationIsIdempotentAndKeepsTheReferenceKey()
