@@ -695,25 +695,27 @@
             "parameters": [
                 {
                     "$ref": "#/components/parameters/GarageId"
-                },
-                {
-                    "$ref": "#/components/parameters/Limit"
-                },
-                {
-                    "$ref": "#/components/parameters/Cursor"
-                },
-                {
-                    "$ref": "#/components/parameters/From"
-                },
-                {
-                    "$ref": "#/components/parameters/To"
-                },
-                {
-                    "$ref": "#/components/parameters/VehicleFilter"
                 }
             ],
             "get": {
                 "operationId": "listExpenses",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Cursor"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
+                    },
+                    {
+                        "$ref": "#/components/parameters/VehicleFilter"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "$ref": "#/components/responses/ExpenseCollection"
@@ -757,13 +759,26 @@
                 },
                 {
                     "$ref": "#/components/parameters/Id"
-                },
-                {
-                    "$ref": "#/components/parameters/IfMatch"
                 }
             ],
+            "get": {
+                "operationId": "getExpense",
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/ExpenseItem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
             "put": {
                 "operationId": "updateExpense",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IfMatch"
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -785,6 +800,11 @@
             },
             "delete": {
                 "operationId": "voidExpense",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IfMatch"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "$ref": "#/components/responses/ExpenseItem"
