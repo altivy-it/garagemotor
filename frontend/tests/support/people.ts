@@ -125,6 +125,7 @@ export async function createVehicleByApi(
   garageId: string,
   label: string,
   state: 'active' | 'archived' = 'active',
+  fuel: 'flex' | 'gasoline' | 'electric' = 'flex',
 ): Promise<string> {
   const input = {
     label,
@@ -132,7 +133,7 @@ export async function createVehicleByApi(
     brand: 'Marca',
     model: 'Modelo',
     year: 2020,
-    fuel: 'flex',
+    fuel,
     plate: null,
     renavam: null,
     chassis: null,
