@@ -7,6 +7,7 @@ using GarageMotor.Api.Identity;
 using GarageMotor.Api.Infrastructure;
 using GarageMotor.Api.Maintenance;
 using GarageMotor.Api.Operations;
+using GarageMotor.Api.Search;
 using GarageMotor.Api.Vehicles;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -38,6 +39,7 @@ builder.Services.AddSingleton<ElectricChargeStore>();
 builder.Services.AddSingleton<MaintenanceStore>();
 builder.Services.AddSingleton<ReminderService>();
 builder.Services.AddSingleton<SummaryService>();
+builder.Services.AddSingleton<SearchStore>();
 // Comprovantes: volume privado obrigatório, fora da raiz web; o caminho nunca chega ao cliente.
 var attachmentsPath = builder.Configuration["Storage:AttachmentsPath"];
 if (string.IsNullOrWhiteSpace(attachmentsPath) || !Path.IsPathFullyQualified(attachmentsPath))
@@ -92,6 +94,7 @@ app.MapFuelEndpoints();
 app.MapChargingEndpoints();
 app.MapMaintenanceEndpoints();
 app.MapDocumentEndpoints();
+app.MapSearchEndpoints();
 app.Run();
 
 internal static class IdentityStoreFactory

@@ -97,6 +97,7 @@ const nullableAttributes: Record<string, string[]> = {
   ReminderAttributes: ['dueOn', 'dueKm', 'lastReadingOn', 'lastReadingKm'],
   AttachmentAttributes: ['parentDate', 'sha256'],
   ExportAttributes: ['sha256'],
+  SearchResultAttributes: ['occurredOn', 'vehicleId'],
 };
 
 const uuid = '11111111-1111-4111-8111-111111111111';
@@ -344,18 +345,41 @@ test('all twelve domain creation and other operations declare only their own res
   }
 });
 
-test('search retains the resource union while domain responses reject other kinds and private fields', () => {
+test('search returns only closed results while domain responses reject other kinds and private fields', () => {
   const garageResponse = responseValidator('createGarage');
   const vehicleList = responseValidator('listVehicles');
   const search = responseValidator('searchGarageRecords');
   const searchKinds = allowedResourceKinds(
     collectionItemSchema(successResponse('searchGarageRecords').schema),
   );
-  const expectedSearchKinds = [
-    ...new Set([...Object.values(expectedItemKinds), ...Object.values(expectedCollectionKinds)]),
-  ];
+  const result = {
+    id: uuid,
+    version: 1,
+    kind: 'searchResult',
+    attributes: {
+      recordKind: 'vehicle',
+      text: 'Carro Marca Modelo',
+      occurredOn: null,
+      vehicleId: uuid,
+    },
+  };
 
-  expect(searchKinds.sort()).toEqual(expectedSearchKinds.sort());
+  // US7 (T072): a busca não devolve o recurso completo, para não expor placa, Renavam, chassi ou valores.
+  expect(searchKinds).toEqual(['searchResult']);
+  expect(search({ items: [result], nextCursor: null })).toBe(true);
+  expect(search({ items: [garage, vehicle], nextCursor: null })).toBe(false);
+  expect(
+    search({
+      items: [{ ...result, attributes: { ...result.attributes, plate: 'ABC1D23' } }],
+      nextCursor: null,
+    }),
+  ).toBe(false);
+  expect(
+    search({
+      items: [{ ...result, attributes: { ...result.attributes, recordKind: 'attachment' } }],
+      nextCursor: null,
+    }),
+  ).toBe(false);
   expect(garageResponse(garage)).toBe(true);
   expect(garageResponse(vehicle)).toBe(false);
   expect(garageResponse({ ...garage, unexpected: true })).toBe(false);
@@ -371,7 +395,6 @@ test('search retains the resource union while domain responses reject other kind
   expect(vehicleList({ items: [vehicle] })).toBe(false);
   expect(vehicleList({ items: [vehicle], nextCursor: 123 })).toBe(false);
   expect(vehicleList({ items: [garage], nextCursor: null })).toBe(false);
-  expect(search({ items: [garage, vehicle], nextCursor: null })).toBe(true);
 });
 
 test('public resources are closed and member identifiers use UUID schemas', () => {
@@ -381,8 +404,8 @@ test('public resources are closed and member identifiers use UUID schemas', () =
   );
   const attributeNames = Object.keys(definitions).filter((name) => name.endsWith('Attributes'));
 
-  expect(resourceNames).toHaveLength(14);
-  expect(attributeNames).toHaveLength(14);
+  expect(resourceNames).toHaveLength(15);
+  expect(attributeNames).toHaveLength(15);
 
   for (const name of [...resourceNames, ...attributeNames]) {
     expect((definitions[name] as JsonObject).additionalProperties, name).toBe(false);

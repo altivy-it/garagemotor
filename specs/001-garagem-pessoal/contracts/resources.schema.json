@@ -1195,8 +1195,71 @@
                 },
                 {
                     "$ref": "#/$defs/ExportResource"
+                },
+                {
+                    "$ref": "#/$defs/SearchResultResource"
                 }
             ]
+        },
+        "SearchResultAttributes": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Somente o campo descritivo pesquisável do registro (FR-031); nunca placa, Renavam, chassi, valores, comprovantes ou outros campos.",
+            "required": [
+                "recordKind",
+                "text",
+                "occurredOn",
+                "vehicleId"
+            ],
+            "properties": {
+                "recordKind": {
+                    "enum": [
+                        "garage",
+                        "vehicle",
+                        "expense",
+                        "fuel",
+                        "maintenance",
+                        "plan",
+                        "commitment"
+                    ]
+                },
+                "text": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "occurredOn": {
+                    "$ref": "#/$defs/NullableDate"
+                },
+                "vehicleId": {
+                    "$ref": "#/$defs/NullableUuid"
+                }
+            }
+        },
+        "SearchResultResource": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "id",
+                "version",
+                "kind",
+                "attributes"
+            ],
+            "properties": {
+                "id": {
+                    "$ref": "#/$defs/Uuid"
+                },
+                "version": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "kind": {
+                    "const": "searchResult"
+                },
+                "attributes": {
+                    "$ref": "#/$defs/SearchResultAttributes"
+                }
+            },
+            "description": "Resultado de searchGarageRecords: id e versão do registro encontrado."
         }
     },
     "$ref": "#/$defs/Resource"

@@ -1478,7 +1478,7 @@
                 "operationId": "searchGarageRecords",
                 "responses": {
                     "200": {
-                        "$ref": "#/components/responses/Collection"
+                        "$ref": "#/components/responses/SearchCollection"
                     },
                     "default": {
                         "$ref": "#/components/responses/Problem"
@@ -2502,6 +2502,34 @@
                                     "type": "array",
                                     "items": {
                                         "$ref": "resources.schema.json#/$defs/AttachmentResource"
+                                    }
+                                },
+                                "nextCursor": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "SearchCollection": {
+                "description": "Resultados autorizados da garagem, por relevância e desempate por tipo/id; limite padrão 50, máximo 100",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "items",
+                                "nextCursor"
+                            ],
+                            "properties": {
+                                "items": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "resources.schema.json#/$defs/SearchResultResource"
                                     }
                                 },
                                 "nextCursor": {
