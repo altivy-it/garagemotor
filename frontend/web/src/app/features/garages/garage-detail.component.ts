@@ -16,6 +16,7 @@ import { NoticeService } from '../../core/notice.service';
 import { SessionService } from '../../core/session';
 import { GmEmptyState, GmStatus } from '../../design-system';
 import { ExpenseSectionComponent } from '../expenses/expense-section.component';
+import { FuelSectionComponent } from '../fuel/fuel-section.component';
 import { VehicleSectionComponent } from '../vehicles/vehicle-section.component';
 import { describeFailure, isSessionEnded } from './feedback';
 import { MemberSectionComponent } from './member-section.component';
@@ -34,6 +35,7 @@ import { roleNotices } from './labels';
     GmStatus,
     VehicleSectionComponent,
     ExpenseSectionComponent,
+    FuelSectionComponent,
     MemberSectionComponent,
   ],
   template: `
@@ -64,6 +66,12 @@ import { roleNotices } from './labels';
             >Veículos</a
           >
           <a
+            [routerLink]="['/garagens', garage.id, 'abastecimentos']"
+            [class.active]="section === 'fuel'"
+            [attr.aria-current]="section === 'fuel' ? 'page' : null"
+            >Abastecimentos</a
+          >
+          <a
             [routerLink]="['/garagens', garage.id, 'despesas']"
             [class.active]="section === 'expenses'"
             [attr.aria-current]="section === 'expenses' ? 'page' : null"
@@ -89,6 +97,13 @@ import { roleNotices } from './labels';
         @for (current of [generation]; track current) {
           @if (section === 'vehicles') {
             <gm-vehicle-section
+              [garageId]="garage.id"
+              [canWrite]="role !== 'reader'"
+              (notice)="showNotice($event)"
+              (failure)="showFailure($event)"
+            />
+          } @else if (section === 'fuel') {
+            <gm-fuel-section
               [garageId]="garage.id"
               [canWrite]="role !== 'reader'"
               (notice)="showNotice($event)"
@@ -131,7 +146,7 @@ export class GarageDetailComponent implements OnInit {
   garage: Garage | null = null;
   members: Member[] = [];
   role: GarageRole | null = null;
-  section: 'vehicles' | 'expenses' | 'members' = 'vehicles';
+  section: 'vehicles' | 'fuel' | 'expenses' | 'members' = 'vehicles';
   loading = true;
   notFound = false;
   notice = '';
@@ -149,7 +164,8 @@ export class GarageDetailComponent implements OnInit {
 
   async ngOnInit(): Promise<void> {
     const section: unknown = this.route.snapshot.data['section'];
-    this.section = section === 'members' || section === 'expenses' ? section : 'vehicles';
+    this.section =
+      section === 'members' || section === 'expenses' || section === 'fuel' ? section : 'vehicles';
     this.notice = this.notices.take();
     this.router.events
       .pipe(

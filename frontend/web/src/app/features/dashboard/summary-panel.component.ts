@@ -3,8 +3,9 @@ import type { Summary } from '../../core/expense-api';
 import { categoryLabels, categoryOrder, formatBrl, formatDate } from '../expenses/money';
 
 /**
- * Totais do período filtrado (getSummary). Indicadores sem distância registrada aparecem como "Indisponível"
- * com o motivo, nunca como número; cobertura parcial mostra o intervalo coberto.
+ * Totais do período filtrado (getSummary). Indicadores sem intervalo válido aparecem como "Indisponível"
+ * com o motivo, nunca como número; cobertura parcial é marcada como "Parcial" com o intervalo coberto,
+ * para não ser lida como medição completa.
  */
 @Component({
   selector: 'gm-summary-panel',
@@ -63,7 +64,7 @@ export class SummaryPanelComponent {
 
   protected readonly costPerKm = computed(() => {
     const value = this.summary()?.costPerKm;
-    return value ? `R$ ${value.replace('.', ',')} por km` : null;
+    return value ? `R$ ${value.replace('.', ',')}/km` : null;
   });
 
   protected readonly consumption = computed(() => {
@@ -74,14 +75,17 @@ export class SummaryPanelComponent {
   protected readonly coverageNote = computed(() => {
     const summary = this.summary();
     if (!summary || summary.coverage === 'unavailable' || summary.distanceKm === null) {
-      return 'Sem distância registrada no período.';
+      return 'Sem distância registrada no período: é preciso um intervalo de tanque cheio a tanque cheio.';
     }
     const range =
       summary.coveredFrom && summary.coveredTo
         ? `de ${formatDate(summary.coveredFrom)} a ${formatDate(summary.coveredTo)}`
         : '';
     return summary.coverage === 'partial'
-      ? `Cobertura parcial ${range}.`.replace(' .', '.')
+      ? `Parcial: cobertura ${range}; há abastecimentos fora de um intervalo completo.`.replace(
+          ' ;',
+          ';',
+        )
       : `Cobertura completa ${range}.`.replace(' .', '.');
   });
 }

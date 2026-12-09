@@ -508,9 +508,18 @@ input:focus-visible {
 
 .section-nav {
   display: flex;
-  gap: 24px;
+  flex-wrap: wrap;
+  column-gap: 24px;
+  row-gap: 4px;
   margin: 0 0 24px;
   border-bottom: 1px solid var(--gm-line);
+}
+
+/* Em telas estreitas as seções quebram linha em vez de criar rolagem horizontal na página. */
+@media (max-width: 480px) {
+  .section-nav {
+    column-gap: 16px;
+  }
 }
 
 .section-header {
@@ -823,6 +832,27 @@ input:focus-visible {
 
 .expense-table tbody tr:last-child td {
   border-bottom: 0;
+}
+
+/* Abastecimentos (US3): dez colunas cabem na largura da página no desktop; no celular a tabela rola no contêiner. */
+.fuel-table th,
+.fuel-table td {
+  padding: 12px 10px;
+}
+
+.fuel-table .fuel-station {
+  min-width: 96px;
+  max-width: 200px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Abastecimentos (US3): o checkbox "Tanque cheio" alinha com a base dos campos da grade. */
+.form-grid > .gm-checkbox {
+  display: flex;
+  align-items: center;
+  align-self: end;
+  min-height: 44px;
 }
 
 .expense-row--voided td {
