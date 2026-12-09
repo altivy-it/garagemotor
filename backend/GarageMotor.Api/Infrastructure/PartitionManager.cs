@@ -14,6 +14,7 @@ public sealed class PartitionManager(
     public const int PreviousMonths = 12;
     public const int FutureMonths = 3;
     public const string SchemaName = "garagemotor";
+    public const string RuntimeRole = "garagemotor_runtime";
 
     public static readonly TimeSpan MaintenanceInterval = TimeSpan.FromDays(1);
 
@@ -257,6 +258,12 @@ public sealed class PartitionManager(
             connection,
             transaction,
             $"CREATE TABLE {qualifiedPartition} (LIKE {qualifiedParent} INCLUDING ALL)",
+            cancellationToken);
+        // Partições não herdam a RLS do pai; o runtime acessa só a tabela pai, nunca a partição diretamente.
+        await ExecuteAsync(
+            connection,
+            transaction,
+            $"REVOKE ALL ON TABLE {qualifiedPartition} FROM {QuoteIdentifier(RuntimeRole)}",
             cancellationToken);
         await ExecuteAsync(
             connection,

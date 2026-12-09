@@ -489,7 +489,7 @@ public sealed class ExpenseTests
 
     private static async Task<string> PartitionOfAsync(Guid expense) =>
         (await GarageDatabase.ScalarAsync<string>(
-            "SELECT tableoid::regclass::text FROM garagemotor.expenses WHERE expense_id = @id",
+            "SELECT (SELECT relnamespace::regnamespace::text || '.' || relname FROM pg_class WHERE oid = e.tableoid) FROM garagemotor.expenses e WHERE expense_id = @id",
             ("id", expense)))!;
 
     private static Task<long> AuditCountAsync(Guid garage, string target, string condition, params (string Name, object Value)[] extra) =>
