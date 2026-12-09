@@ -16,6 +16,24 @@ public sealed record ConsumptionResult(
     public static ConsumptionResult Unavailable { get; } = new(ConsumptionService.Unavailable, null, null, null, null, null, null);
 }
 
+/// <summary>Ponto de medição: marco (tanque cheio ou bateria cheia), tipo comparável, quantidade (mL ou Wh) e custo.</summary>
+public sealed record MeasurePoint(Guid Id, Guid VehicleId, DateOnly Date, int OdometerKm, bool Mark, string Kind, long Quantity, long CostMinor);
+
+/// <summary>Somas dos intervalos válidos e sinais de cobertura de uma fonte de medição.</summary>
+public sealed record IntervalTotals(
+    bool AnyValid,
+    bool AnyInvalid,
+    bool AnyUncovered,
+    int DistinctKinds,
+    long DistanceKm,
+    long Quantity,
+    long CostMinor,
+    DateOnly? CoveredFrom,
+    DateOnly? CoveredTo)
+{
+    public static IntervalTotals Empty { get; } = new(false, false, false, 0, 0, 0, 0, null, null);
+}
+
 /// <summary>
 /// Consumo (FR-011/FR-012, T037), calculado em decimal sobre os abastecimentos ativos, sem float.
 /// <list type="bullet">
@@ -41,33 +59,68 @@ public static class ConsumptionService
     public static ConsumptionResult Calculate(IEnumerable<FuelRecord> records, ExpenseFilter filter)
     {
         ArgumentNullException.ThrowIfNull(records);
+        var totals = Measure(records.Where(record => record.State == "active").Select(ToPoint), filter);
+        if (!totals.AnyValid)
+        {
+            return ConsumptionResult.Unavailable;
+        }
+
+        var comparable = totals.DistinctKinds == 1;
+        var coverage = comparable && !totals.AnyInvalid && !totals.AnyUncovered ? Complete : Partial;
+        var consumption = comparable ? FormatPerUnit(totals) : null;
+        var costPerKm = DecimalIndicator.Format(totals.CostMinor / 100m / totals.DistanceKm, CostScale);
+        return new ConsumptionResult(coverage, consumption, costPerKm, totals.CoveredFrom, totals.CoveredTo, totals.DistanceKm, totals.CostMinor);
+    }
+
+    /// <summary>Abastecimento ativo como ponto de medição: tanque cheio é marco; o tipo é o combustível; mL e centavos.</summary>
+    public static MeasurePoint ToPoint(FuelRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        return new(record.Id, record.VehicleId, record.OccurredOn, record.OdometerKm, record.FullTank, record.Fuel, record.VolumeMl, record.AmountMinor);
+    }
+
+    /// <summary>km por unidade (litro ou kWh) com duas casas: distância × 1000 ÷ quantidade em mL ou Wh.</summary>
+    public static string FormatPerUnit(IntervalTotals totals)
+    {
+        ArgumentNullException.ThrowIfNull(totals);
+        return DecimalIndicator.Format(totals.DistanceKm * 1000m / totals.Quantity, ConsumptionScale);
+    }
+
+    /// <summary>
+    /// Motor comum de intervalos (combustível e recarga): marcos consecutivos do mesmo veículo, quantidade e custo dos
+    /// pontos depois do marco anterior até o que fecha, válido com distância positiva, odômetro não decrescente e um só
+    /// tipo em todo o intervalo, contado no período quando as duas pontas estão em [from, to].
+    /// </summary>
+    public static IntervalTotals Measure(IEnumerable<MeasurePoint> points, ExpenseFilter filter)
+    {
+        ArgumentNullException.ThrowIfNull(points);
         ArgumentNullException.ThrowIfNull(filter);
 
         long distance = 0;
-        long volumeMl = 0;
+        long quantity = 0;
         long cost = 0;
         DateOnly? coveredFrom = null;
         DateOnly? coveredTo = null;
-        var fuels = new HashSet<string>(StringComparer.Ordinal);
+        var kinds = new HashSet<string>(StringComparer.Ordinal);
         var anyValid = false;
         var anyInvalid = false;
         var anyUncovered = false;
 
-        foreach (var vehicle in records
-            .Where(record => record.State == "active" && (filter.VehicleId is null || record.VehicleId == filter.VehicleId))
-            .GroupBy(record => record.VehicleId))
+        foreach (var vehicle in points
+            .Where(point => filter.VehicleId is null || point.VehicleId == filter.VehicleId)
+            .GroupBy(point => point.VehicleId))
         {
             var sequence = vehicle
-                .OrderBy(record => record.OccurredOn)
-                .ThenBy(record => record.OdometerKm)
-                .ThenBy(record => record.Id)
+                .OrderBy(point => point.Date)
+                .ThenBy(point => point.OdometerKm)
+                .ThenBy(point => point.Id)
                 .ToList();
-            var inScope = sequence.Select(record => InPeriod(record.OccurredOn, filter)).ToList();
+            var inScope = sequence.Select(point => InPeriod(point.Date, filter)).ToList();
             var covered = new bool[sequence.Count];
             var start = -1;
             for (var index = 0; index < sequence.Count; index++)
             {
-                if (!sequence[index].FullTank)
+                if (!sequence[index].Mark)
                 {
                     continue;
                 }
@@ -79,11 +132,11 @@ public static class ConsumptionService
                     {
                         anyValid = true;
                         distance = checked(distance + valid.Distance);
-                        volumeMl = checked(volumeMl + valid.VolumeMl);
+                        quantity = checked(quantity + valid.Quantity);
                         cost = checked(cost + valid.Cost);
-                        fuels.Add(sequence[start].Fuel);
-                        coveredFrom = Min(coveredFrom, sequence[start].OccurredOn);
-                        coveredTo = Max(coveredTo, sequence[index].OccurredOn);
+                        kinds.Add(sequence[start].Kind);
+                        coveredFrom = Min(coveredFrom, sequence[start].Date);
+                        coveredTo = Max(coveredTo, sequence[index].Date);
                         for (var member = start; member <= index; member++)
                         {
                             covered[member] = true;
@@ -101,41 +154,30 @@ public static class ConsumptionService
             anyUncovered |= Enumerable.Range(0, sequence.Count).Any(index => inScope[index] && !covered[index]);
         }
 
-        if (!anyValid)
-        {
-            return ConsumptionResult.Unavailable;
-        }
-
-        var comparable = fuels.Count == 1;
-        var coverage = comparable && !anyInvalid && !anyUncovered ? Complete : Partial;
-        var consumption = comparable
-            ? DecimalIndicator.Format(distance * 1000m / volumeMl, ConsumptionScale)
-            : null;
-        var costPerKm = DecimalIndicator.Format(cost / 100m / distance, CostScale);
-        return new ConsumptionResult(coverage, consumption, costPerKm, coveredFrom, coveredTo, distance, cost);
+        return new IntervalTotals(anyValid, anyInvalid, anyUncovered, kinds.Count, distance, quantity, cost, coveredFrom, coveredTo);
     }
 
-    /// <summary>Intervalo de start (tanque cheio) até end (próximo tanque cheio), ou null quando inválido.</summary>
-    private static (long Distance, long VolumeMl, long Cost)? Evaluate(List<FuelRecord> sequence, int start, int end)
+    /// <summary>Intervalo de start (marco) até end (próximo marco), ou null quando inválido.</summary>
+    private static (long Distance, long Quantity, long Cost)? Evaluate(List<MeasurePoint> sequence, int start, int end)
     {
         var first = sequence[start];
-        long volume = 0;
+        long quantity = 0;
         long cost = 0;
         for (var index = start + 1; index <= end; index++)
         {
-            var record = sequence[index];
-            if (record.OdometerKm < sequence[index - 1].OdometerKm ||
-                !string.Equals(record.Fuel, first.Fuel, StringComparison.Ordinal))
+            var point = sequence[index];
+            if (point.OdometerKm < sequence[index - 1].OdometerKm ||
+                !string.Equals(point.Kind, first.Kind, StringComparison.Ordinal))
             {
                 return null;
             }
 
-            volume += record.VolumeMl;
-            cost = checked(cost + record.AmountMinor);
+            quantity = checked(quantity + point.Quantity);
+            cost = checked(cost + point.CostMinor);
         }
 
         long distance = sequence[end].OdometerKm - first.OdometerKm;
-        return distance > 0 ? (distance, volume, cost) : null;
+        return distance > 0 ? (distance, quantity, cost) : null;
     }
 
     private static bool InPeriod(DateOnly date, ExpenseFilter filter) =>

@@ -1,3 +1,4 @@
+using GarageMotor.Api.Charging;
 using GarageMotor.Api.Expenses;
 using GarageMotor.Api.Fuel;
 using GarageMotor.Api.Garages;
@@ -31,6 +32,7 @@ builder.Services.AddSingleton<GarageStore>();
 builder.Services.AddSingleton<VehicleStore>();
 builder.Services.AddSingleton<ExpenseStore>();
 builder.Services.AddSingleton<FuelStore>();
+builder.Services.AddSingleton<ElectricChargeStore>();
 builder.Services.AddSingleton<SummaryService>();
 builder.Services.AddGarageMotorSecurity(builder.Configuration);
 // Contrato JSON estrito: números não são aceitos como string (o padrão Web permitiria "2020" em year).
@@ -72,6 +74,7 @@ app.MapGarageEndpoints();
 app.MapVehicleEndpoints();
 app.MapExpenseEndpoints();
 app.MapFuelEndpoints();
+app.MapChargingEndpoints();
 app.Run();
 
 internal static class IdentityStoreFactory

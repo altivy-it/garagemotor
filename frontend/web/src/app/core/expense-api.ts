@@ -30,6 +30,7 @@ export interface Summary {
   byCategory: Partial<Record<ExpenseCategory, number>>;
   coverage: 'complete' | 'partial' | 'unavailable';
   consumptionKmPerLiter: string | null;
+  efficiencyKmPerKwh: string | null;
   costPerKm: string | null;
   coveredFrom: string | null;
   coveredTo: string | null;

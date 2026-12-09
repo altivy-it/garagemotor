@@ -28,6 +28,11 @@ public static class ProblemResponses
         "Leitura fora de sequência",
         "O odômetro não acompanha a ordem das datas deste veículo. Corrija a leitura ou informe uma justificativa.");
 
+    public static readonly (string Type, string Title, string Detail) HomeTariffMissing = (
+        "urn:garagemotor:problem:home-tariff-missing",
+        "Sem tarifa doméstica vigente",
+        "Não há tarifa doméstica vigente na data da recarga. Cadastre a tarifa ou registre a recarga como pública.");
+
     public static IResult Create(HttpContext context, int statusCode)
     {
         if (!Messages.TryGetValue(statusCode, out var message))

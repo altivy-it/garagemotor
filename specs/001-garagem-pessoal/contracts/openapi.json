@@ -934,21 +934,6 @@
             "parameters": [
                 {
                     "$ref": "#/components/parameters/GarageId"
-                },
-                {
-                    "$ref": "#/components/parameters/Limit"
-                },
-                {
-                    "$ref": "#/components/parameters/Cursor"
-                },
-                {
-                    "$ref": "#/components/parameters/From"
-                },
-                {
-                    "$ref": "#/components/parameters/To"
-                },
-                {
-                    "$ref": "#/components/parameters/VehicleFilter"
                 }
             ],
             "get": {
@@ -960,7 +945,24 @@
                     "default": {
                         "$ref": "#/components/responses/Problem"
                     }
-                }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Cursor"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
+                    },
+                    {
+                        "$ref": "#/components/parameters/VehicleFilter"
+                    }
+                ]
             },
             "post": {
                 "operationId": "createElectricCharge",
@@ -1056,12 +1058,6 @@
             "parameters": [
                 {
                     "$ref": "#/components/parameters/GarageId"
-                },
-                {
-                    "$ref": "#/components/parameters/Limit"
-                },
-                {
-                    "$ref": "#/components/parameters/Cursor"
                 }
             ],
             "get": {
@@ -1073,7 +1069,15 @@
                     "default": {
                         "$ref": "#/components/responses/Problem"
                     }
-                }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Cursor"
+                    }
+                ]
             },
             "post": {
                 "operationId": "createElectricityTariff",
@@ -2850,7 +2854,8 @@
                     },
                     "energyWh": {
                         "type": "integer",
-                        "minimum": 1
+                        "minimum": 1,
+                        "maximum": 1000000
                     },
                     "odometerKm": {
                         "$ref": "#/components/schemas/Odometer"
@@ -2893,7 +2898,8 @@
                     },
                     "energyWh": {
                         "type": "integer",
-                        "minimum": 1
+                        "minimum": 1,
+                        "maximum": 1000000
                     },
                     "odometerKm": {
                         "$ref": "#/components/schemas/Odometer"
@@ -3231,6 +3237,7 @@
                     "byCategory",
                     "coverage",
                     "consumptionKmPerLiter",
+                    "efficiencyKmPerKwh",
                     "costPerKm",
                     "coveredFrom",
                     "coveredTo",
@@ -3262,6 +3269,14 @@
                             "null"
                         ],
                         "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+                    },
+                    "efficiencyKmPerKwh": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+                        "description": "km/kWh entre marcos consecutivos de bateria cheia; null sem intervalo válido"
                     },
                     "costPerKm": {
                         "type": [

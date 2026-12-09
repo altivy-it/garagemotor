@@ -42,7 +42,7 @@ public sealed class FuelTests
         ["amountMinor", "category", "currency", "description", "origin", "originId", "spentOn", "state", "vehicleId"];
 
     private static readonly string[] SummaryFields =
-        ["byCategory", "consumptionKmPerLiter", "costPerKm", "coverage", "coveredExpenseMinor", "coveredFrom", "coveredTo", "distanceKm", "totalMinor"];
+        ["byCategory", "consumptionKmPerLiter", "costPerKm", "coverage", "coveredExpenseMinor", "coveredFrom", "coveredTo", "distanceKm", "efficiencyKmPerKwh", "totalMinor"];
 
     [Fact]
     [Trait("Category", "Integration")]

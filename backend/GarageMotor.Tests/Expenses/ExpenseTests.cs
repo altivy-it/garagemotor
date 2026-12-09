@@ -25,7 +25,7 @@ public sealed class ExpenseTests
     private static readonly string[] Categories = ["fuel", "maintenance", "insurance", "tax", "other"];
 
     private static readonly string[] SummaryFields =
-        ["byCategory", "consumptionKmPerLiter", "costPerKm", "coverage", "coveredExpenseMinor", "coveredFrom", "coveredTo", "distanceKm", "totalMinor"];
+        ["byCategory", "consumptionKmPerLiter", "costPerKm", "coverage", "coveredExpenseMinor", "coveredFrom", "coveredTo", "distanceKm", "efficiencyKmPerKwh", "totalMinor"];
 
     [Fact]
     [Trait("Category", "Integration")]
@@ -477,7 +477,7 @@ public sealed class ExpenseTests
 
         // Sem distância registrada não há indicador completo nem divisão por zero.
         Assert.Equal("unavailable", summary.GetProperty("coverage").GetString());
-        foreach (var field in new[] { "consumptionKmPerLiter", "costPerKm", "coveredFrom", "coveredTo", "distanceKm", "coveredExpenseMinor" })
+        foreach (var field in new[] { "consumptionKmPerLiter", "efficiencyKmPerKwh", "costPerKm", "coveredFrom", "coveredTo", "distanceKm", "coveredExpenseMinor" })
         {
             Assert.Equal(JsonValueKind.Null, summary.GetProperty(field).ValueKind);
         }

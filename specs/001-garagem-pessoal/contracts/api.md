@@ -4,7 +4,7 @@
 **Estado**: contrato proposto da Fase 1, sem endpoints implementados.
 **Contrato de máquina**: [openapi.json](openapi.json). **Tipos e limites**: [modelo de dados](../data-model.md).
 
-**Revisão**: 2026-11-09, alinhada à sessão de esclarecimento; sem endpoints implementados. 2026-12-08: entrega de convite por `issueInviteCode` e SMTP opcional e listagem `listInvites`, por decisão do owner. 2026-12-09: `getFuelRecord`, paginação de `listFuelRecords` e regras de consumo e sequência de odômetro (T037).
+**Revisão**: 2026-11-09, alinhada à sessão de esclarecimento; sem endpoints implementados. 2026-12-08: entrega de convite por `issueInviteCode` e SMTP opcional e listagem `listInvites`, por decisão do owner. 2026-12-09: `getFuelRecord`, paginação de `listFuelRecords` e regras de consumo e sequência de odômetro (T037). 2026-12-09: regras de tarifa e recarga elétrica, `efficiencyKmPerKwh` no `Summary` e limite de energia (T043), pendentes de revisão do owner.
 
 ## Protocolo e respostas
 
@@ -39,6 +39,10 @@ Em `getSummary`, intervalo é de um tanque cheio ao seguinte, com volume e custo
 `GET/POST /garages/{garageId}/charging-sessions` lista e cria sessões; `GET/PUT/DELETE /garages/{garageId}/charging-sessions/{id}` consulta, corrige com `If-Match` e anula a sessão. O veículo deve estar ativo e ter combustível `electric`. Cada criação exige `Idempotency-Key`; gravação/correção/anulação da sessão e despesa vinculada é transacional. Owner/editor escrevem; reader consulta.
 
 Entrada doméstica declara `source=home` e não envia custo: a API usa a tarifa BRL/kWh vigente na data da sessão e salva o snapshot usado. Entrada pública declara `source=public` e exige `amountMinor` positivo informado pelo usuário; quando não houve cobrança, o usuário pode informar o mínimo de 1 centavo (R$ 0,01), nunca zero. `GET/POST /garages/{garageId}/electricity-tariffs` consulta histórico e cria nova vigência com `Idempotency-Key`; apenas owner/editor podem criá-la. Uma tarifa nova nunca altera o custo de sessões anteriores.
+
+Regras fixadas na T040/T043: a tarifa é histórico imutável, uma por `effectiveFrom` (outra chave na mesma data dá 409), listada da vigência mais recente para a mais antiga. Recarga em casa não envia `amountMinor` (400 se enviar): custa Wh × centavos/kWh ÷ 1000, arredondado uma vez para longe do zero, com a tarifa de maior `effectiveFrom` ≤ data, e guarda o snapshot em `tariffRateMinorPerKwh`; sem tarifa vigente responde 422 com `type` `urn:garagemotor:problem:home-tariff-missing`, e custo abaixo de 1 centavo é 422. Corrigir mantendo data e tipo doméstico reaproveita o snapshot; mudar a data resolve a tarifa da nova data. Recarga pública tem snapshot null. Energia de 1 a 1.000.000 Wh; veículo ativo, da garagem e elétrico. A despesa única tem descrição "Recarga em casa", "Recarga pública" ou "Recarga pública em {ponto}" e não é editável pelas rotas de despesas.
+
+`getSummary` ganha `efficiencyKmPerKwh` (string decimal com duas casas ou null, expansão do contrato): km/kWh dos intervalos válidos de recarga. `consumptionKmPerLiter` continua só de combustível líquido; `costPerKm`, `distanceKm`, `coveredExpenseMinor`, `coveredFrom`/`coveredTo` e `coverage` somam os intervalos válidos de abastecimento e de recarga.
 
 Energia é enviada em Wh inteiro e apresentada em kWh. `fullAtEnd` marca bateria cheia no fim da sessão. km/kWh e custo/km só são completos entre dois marcos cheios consecutivos; somar as sessões posteriores ao marco anterior, incluindo as parciais até o marco final. Sem intervalo válido, retornar cobertura parcial/indisponível e não número completo.
 
