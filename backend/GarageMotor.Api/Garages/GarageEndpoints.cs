@@ -29,6 +29,7 @@ public static class GarageEndpoints
         api.MapPost("/garages", CreateGarageAsync).WithName("createGarage");
         api.MapGet("/garages/{garageId:guid}", GetGarageAsync).WithName("getGarage");
         api.MapPut("/garages/{garageId:guid}", UpdateGarageAsync).WithName("updateGarage");
+        api.MapDelete("/garages/{garageId:guid}", RequestDeletionAsync).WithName("requestGarageDeletion");
         api.MapGet("/garages/{garageId:guid}/members", ListMembersAsync).WithName("listMembers");
         api.MapPut("/garages/{garageId:guid}/members/{id:guid}", ChangeMemberRoleAsync).WithName("changeMemberRole");
         api.MapDelete("/garages/{garageId:guid}/members/{id:guid}", RevokeMemberAsync).WithName("revokeMember");
@@ -111,6 +112,22 @@ public static class GarageEndpoints
         return result.IsOk
             ? ResourceHttp.Resource(context, GarageResources.Garage(result.Value!), result.Value!.Version)
             : ResourceHttp.Problem(context, result.Status);
+    }
+
+    private static async Task<IResult> RequestDeletionAsync(HttpContext context, Guid garageId, GarageStore store, CancellationToken cancellationToken)
+    {
+        if (!ResourceHttp.TryGetActor(context, out var actor))
+        {
+            return ResourceHttp.Unauthorized(context);
+        }
+
+        if (!ResourceHttp.TryReadIfMatch(context, out var version))
+        {
+            return ResourceHttp.BadRequest(context);
+        }
+
+        var result = await store.RequestDeletionAsync(actor, garageId, version, cancellationToken);
+        return result.IsOk ? Results.StatusCode(StatusCodes.Status202Accepted) : ResourceHttp.Problem(context, result.Status);
     }
 
     private static async Task<IResult> ListMembersAsync(HttpContext context, Guid garageId, GarageStore store, CancellationToken cancellationToken)

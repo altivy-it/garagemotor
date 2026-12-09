@@ -13,6 +13,7 @@ public static class ProblemResponses
             [404] = ("Recurso não encontrado", "O recurso solicitado não está disponível."),
             [405] = ("Método não permitido", "Esta operação não aceita o método usado."),
             [409] = ("Conflito", "Os dados foram alterados ou a operação conflita com o estado atual."),
+            [410] = ("Recurso expirado", "O recurso não está mais disponível."),
             [413] = ("Conteúdo muito grande", "O conteúdo excede o limite permitido."),
             [415] = ("Tipo de conteúdo não aceito", "O formato enviado não é aceito."),
             [422] = ("Regra não atendida", "Os dados não atendem às regras desta operação."),

@@ -21,7 +21,7 @@ public sealed record ReconcileSummary(int StagingRemoved, int OrphansRemoved, in
 /// </list>
 /// Usa a role de migrations (atravessa garagens). O log registra apenas o resumo de contagens.
 /// </summary>
-public sealed class FileReconciler(NpgsqlDataSource migrationDataSource, PrivateFileStore files, TimeProvider timeProvider, ILogger<FileReconciler> logger) : BackgroundService
+public sealed class FileReconciler(NpgsqlDataSource migrationDataSource, PrivateFileStore files, TimeProvider timeProvider, ILogger<FileReconciler> logger, Operations.MaintenanceGate? gate = null) : BackgroundService
 {
     public static readonly TimeSpan Grace = TimeSpan.FromHours(24);
     public static readonly TimeSpan Interval = TimeSpan.FromHours(1);
@@ -117,6 +117,12 @@ public sealed class FileReconciler(NpgsqlDataSource migrationDataSource, Private
         using var timer = new PeriodicTimer(Interval, timeProvider);
         do
         {
+            // Durante a pausa de backup a reconciliação espera a próxima passada (não remove arquivos do snapshot).
+            if (gate is not null && !gate.TryEnter())
+            {
+                continue;
+            }
+
             try
             {
                 var summary = await RunOnceAsync(null, stoppingToken);
@@ -125,6 +131,10 @@ public sealed class FileReconciler(NpgsqlDataSource migrationDataSource, Private
             catch (Exception exception) when (exception is NpgsqlException or IOException or UnauthorizedAccessException or TimeoutException)
             {
                 LogFailure(logger, exception.GetType().Name, null);
+            }
+            finally
+            {
+                gate?.Exit();
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));

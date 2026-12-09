@@ -176,6 +176,18 @@ public sealed class DocumentStore(GarageStore garages, OperationStore operations
         }, cancellationToken);
     }
 
+    /// <summary>Todos os comprovantes prontos da garagem, para a exportação familiar (o chamador confere o papel).</summary>
+    public Task<StoreResult<IReadOnlyList<AttachmentRecord>>> ListReadyAsync(Guid actorId, Guid garageId, CancellationToken cancellationToken = default) =>
+        garages.ExecuteAsMemberAsync(actorId, garageId, async (connection, transaction, _, token) =>
+        {
+            await using var command = new NpgsqlCommand(
+                $"SELECT {Columns} FROM garagemotor.attachments WHERE garage_id = @g AND state = 'ready' ORDER BY created_utc, attachment_id",
+                connection,
+                transaction);
+            command.Parameters.AddWithValue("g", garageId);
+            return StoreResults.Ok<IReadOnlyList<AttachmentRecord>>(await ReadAllAsync(command, token));
+        }, cancellationToken);
+
     /// <summary>
     /// Download autorizado a cada chamada: membership ativa e linha `ready`. O arquivo é conferido (tamanho e SHA-256)
     /// antes de ser entregue; divergência ou ausência é conflito e nada é servido.

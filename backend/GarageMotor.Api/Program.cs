@@ -59,8 +59,16 @@ builder.Services.AddSingleton(migrationDataSource);
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<PartitionManager>();
 builder.Services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<PartitionManager>());
+builder.Services.AddSingleton<MaintenanceGate>();
 builder.Services.AddSingleton<FileReconciler>();
 builder.Services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<FileReconciler>());
+builder.Services.AddSingleton<ExportStore>();
+builder.Services.AddSingleton<ExportBuilder>();
+builder.Services.AddSingleton<DeletionAuthorityStore>();
+builder.Services.AddSingleton<OperationsWorker>();
+builder.Services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<OperationsWorker>());
+builder.Services.AddSingleton<MaintenanceMonitor>();
+builder.Services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<MaintenanceMonitor>());
 
 var app = builder.Build();
 app.UseForwardedHeaders();
@@ -85,6 +93,7 @@ app.UseExceptionHandler(errorApplication => errorApplication.Run(async context =
 app.UseGarageMotorApiConventions();
 app.UseCors("GarageMotor");
 app.UseGarageMotorSecurity();
+app.UseMiddleware<MaintenanceGateMiddleware>();
 app.MapInstanceEndpoints();
 app.MapIdentityEndpoints();
 app.MapGarageEndpoints();
@@ -95,6 +104,7 @@ app.MapChargingEndpoints();
 app.MapMaintenanceEndpoints();
 app.MapDocumentEndpoints();
 app.MapSearchEndpoints();
+app.MapExportEndpoints();
 app.Run();
 
 internal static class IdentityStoreFactory

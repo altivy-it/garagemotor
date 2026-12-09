@@ -91,7 +91,7 @@ public sealed class GarageStore(Database database, OperationStore operations)
                 SELECT g.garage_id, g.name, g.timezone, g.state, g.owner_user_id, g.version, g.created_utc
                 FROM garagemotor.garages g
                 JOIN garagemotor.members m ON m.garage_id = g.garage_id
-                WHERE m.user_id = @actor_id AND m.state = 'active'
+                WHERE m.user_id = @actor_id AND m.state = 'active' AND g.state = 'active'
                   AND (@after_created IS NULL OR (g.created_utc, g.garage_id) > (@after_created, @after_id))
                 ORDER BY g.created_utc, g.garage_id
                 LIMIT @limit
@@ -182,6 +182,41 @@ public sealed class GarageStore(Database database, OperationStore operations)
             });
         }, cancellationToken);
     }
+
+    /// <summary>
+    /// `requestGarageDeletion` (US6): owner com If-Match. Marca a garagem `deleting` (some para todos e não aceita
+    /// escritas) e registra o pedido uma única vez com prazo absoluto de 30 dias; o worker remove dados e arquivos.
+    /// </summary>
+    public Task<StoreResult<GarageRecord>> RequestDeletionAsync(
+        Guid actorId,
+        Guid garageId,
+        long expectedVersion,
+        CancellationToken cancellationToken = default) =>
+        ExecuteAsOwnerAsync(actorId, garageId, async (connection, transaction, token) =>
+        {
+            var garage = await FindGarageAsync(connection, transaction, garageId, forUpdate: true, token);
+            if (garage is null || garage.State != "active")
+            {
+                return StoreResults.Fail<GarageRecord>(StoreStatus.NotFound);
+            }
+
+            if (garage.Version != expectedVersion)
+            {
+                return StoreResults.Fail<GarageRecord>(StoreStatus.Conflict);
+            }
+
+            await using (var update = new NpgsqlCommand(
+                "UPDATE garagemotor.garages SET state = 'deleting', version = version + 1, changed_utc = clock_timestamp() WHERE garage_id = @garage_id",
+                connection,
+                transaction))
+            {
+                update.Parameters.AddWithValue("garage_id", garageId);
+                await update.ExecuteNonQueryAsync(token);
+            }
+
+            await Operations.DeletionAuthorityStore.RecordRequestAsync(connection, transaction, garageId, token);
+            return StoreResults.Ok(garage with { State = "deleting", Version = garage.Version + 1 });
+        }, cancellationToken);
 
     public Task<StoreResult<Page<MemberRecord>>> ListMembersAsync(
         Guid actorId,
@@ -592,6 +627,11 @@ public sealed class GarageStore(Database database, OperationStore operations)
                 storedHash = (byte[])reader[7];
             }
 
+            if (await FindGarageAsync(connection, transaction, garageId.Value, forUpdate: false, token) is not { State: "active" })
+            {
+                return StoreResults.Fail<InviteRecord>(StoreStatus.Unprocessable);
+            }
+
             var email = await FindActorEmailAsync(connection, transaction, actorId, token);
             var codeMatches = CryptographicOperations.FixedTimeEquals(storedHash, HashCode(code));
             if (!codeMatches || invite.State != "pending" || !string.Equals(email, invite.Email, StringComparison.Ordinal))
@@ -673,7 +713,7 @@ public sealed class GarageStore(Database database, OperationStore operations)
             """
             SELECT m.role FROM garagemotor.members m
             JOIN garagemotor.garages g ON g.garage_id = m.garage_id
-            WHERE m.garage_id = @garage_id AND m.user_id = @user_id AND m.state = 'active'
+            WHERE m.garage_id = @garage_id AND m.user_id = @user_id AND m.state = 'active' AND g.state = 'active'
             FOR SHARE OF m
             """,
             connection,
