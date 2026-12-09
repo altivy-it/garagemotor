@@ -49,6 +49,7 @@ const expectedItemKinds: Record<string, string> = {
   getVehicle: 'vehicle',
   updateVehicle: 'vehicle',
   getExpense: 'expense',
+  getFuelRecord: 'fuel',
   updateExpense: 'expense',
   voidExpense: 'expense',
   updateFuelRecord: 'fuel',

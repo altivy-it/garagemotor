@@ -71,6 +71,7 @@ app.MapIdentityEndpoints();
 app.MapGarageEndpoints();
 app.MapVehicleEndpoints();
 app.MapExpenseEndpoints();
+app.MapFuelEndpoints();
 app.Run();
 
 internal static class IdentityStoreFactory

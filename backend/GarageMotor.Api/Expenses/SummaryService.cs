@@ -1,4 +1,5 @@
 using System.Text.Json;
+using GarageMotor.Api.Fuel;
 using GarageMotor.Api.Garages;
 using Npgsql;
 
@@ -20,12 +21,11 @@ public sealed record SummaryRecord(
 /// Agregação de getSummary (T031) sobre a tabela de despesas, a única fonte de valores: despesas derivadas de
 /// abastecimento, recarga ou manutenção já são linhas de <c>expenses</c>, então nenhum custo entra duas vezes.
 /// Anuladas ficam fora. Os filtros são os mesmos da listagem (datas inclusivas e veículo).
-/// Até a US3 não há distância registrada: cobertura "unavailable" e indicadores null, sem divisão por zero.
+/// Consumo, custo/km e cobertura vêm dos abastecimentos ativos (<see cref="ConsumptionService"/>, T037), lidos na mesma
+/// transação; sem intervalo válido a cobertura é "unavailable" e os indicadores são null, sem divisão por zero.
 /// </summary>
 public sealed class SummaryService(GarageStore garages)
 {
-    public const string CoverageUnavailable = "unavailable";
-
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly GarageStore garages = garages ?? throw new ArgumentNullException(nameof(garages));
@@ -71,7 +71,18 @@ public sealed class SummaryService(GarageStore garages)
 
             // Soma em checked: o teto por despesa e a contagem realista não chegam perto de long.MaxValue.
             var total = byCategory.Values.Aggregate(0L, (sum, value) => checked(sum + value));
-            return StoreResults.Ok(new SummaryRecord(total, byCategory, CoverageUnavailable, null, null, null, null, null, null));
+            var records = await FuelStore.ListActiveForConsumptionAsync(connection, transaction, garageId, filter.VehicleId, token);
+            var consumption = ConsumptionService.Calculate(records, filter);
+            return StoreResults.Ok(new SummaryRecord(
+                total,
+                byCategory,
+                consumption.Coverage,
+                consumption.ConsumptionKmPerLiter,
+                consumption.CostPerKm,
+                consumption.CoveredFrom,
+                consumption.CoveredTo,
+                consumption.DistanceKm,
+                consumption.CoveredExpenseMinor));
         }, cancellationToken);
     }
 

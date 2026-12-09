@@ -22,20 +22,37 @@ public static class ProblemResponses
 
     public static bool IsPublicStatus(int statusCode) => Messages.ContainsKey(statusCode);
 
+    /// <summary>Regras de domínio (422) que o cliente precisa distinguir para orientar a correção.</summary>
+    public static readonly (string Type, string Title, string Detail) OdometerOutOfSequence = (
+        "urn:garagemotor:problem:odometer-out-of-sequence",
+        "Leitura fora de sequência",
+        "O odômetro não acompanha a ordem das datas deste veículo. Corrija a leitura ou informe uma justificativa.");
+
     public static IResult Create(HttpContext context, int statusCode)
     {
-        ArgumentNullException.ThrowIfNull(context);
         if (!Messages.TryGetValue(statusCode, out var message))
+        {
+            throw new ArgumentOutOfRangeException(nameof(statusCode), "Status is not a public problem response.");
+        }
+
+        return Create(context, statusCode, "about:blank", message.Title, message.Detail);
+    }
+
+    /// <summary>Problema com tipo próprio e texto fixo do servidor, sem dados da requisição.</summary>
+    public static IResult Create(HttpContext context, int statusCode, string type, string title, string detail)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!Messages.ContainsKey(statusCode))
         {
             throw new ArgumentOutOfRangeException(nameof(statusCode), "Status is not a public problem response.");
         }
 
         var problem = new Microsoft.AspNetCore.Mvc.ProblemDetails
         {
-            Type = "about:blank",
-            Title = message.Title,
+            Type = type,
+            Title = title,
             Status = statusCode,
-            Detail = message.Detail,
+            Detail = detail,
         };
         problem.Extensions["traceId"] = context.TraceIdentifier;
 

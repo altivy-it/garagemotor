@@ -4,7 +4,7 @@
 **Estado**: contrato proposto da Fase 1, sem endpoints implementados.
 **Contrato de máquina**: [openapi.json](openapi.json). **Tipos e limites**: [modelo de dados](../data-model.md).
 
-**Revisão**: 2026-11-09, alinhada à sessão de esclarecimento; sem endpoints implementados. 2026-12-08: entrega de convite por `issueInviteCode` e SMTP opcional e listagem `listInvites`, por decisão do owner.
+**Revisão**: 2026-11-09, alinhada à sessão de esclarecimento; sem endpoints implementados. 2026-12-08: entrega de convite por `issueInviteCode` e SMTP opcional e listagem `listInvites`, por decisão do owner. 2026-12-09: `getFuelRecord`, paginação de `listFuelRecords` e regras de consumo e sequência de odômetro (T037).
 
 ## Protocolo e respostas
 
@@ -25,6 +25,14 @@ Coleções usam items/nextCursor e limite padrão 50, máximo 100. Ordenação �
 `GET /garages/{garageId}/audit/search` (`searchGarageAudit`) exige owner ativo e consulta somente os 90 dias retidos da própria garagem. Retorna `AuditSearchItem` fechado: id, instante UTC, ação, ator pseudonimizado, alvo e nomes dos campos alterados, sem valores. A resposta não inclui payload, detalhes livres, e-mail, IP, credenciais, tokens ou conteúdo de comprovantes.
 
 Ambas as operações exigem `q` com 1–200 caracteres, aceitam limite padrão 50/máximo 100 e cursor opaco vinculado à consulta/garagem. Busca usa full-text nativo PostgreSQL em português, sem extensão; normaliza caixa/acentos e aceita sintaxe web: termos, frases entre aspas, `OR` e exclusão por `-`. Placa, Renavam, chassi, valores, nomes/bytes de arquivos, secrets e credenciais não são indexados nem pesquisáveis. Uma consulta vazia após normalização retorna erro de entrada.
+
+## Abastecimentos e consumo
+
+`GET/POST /garages/{garageId}/fuel-records` lista (mais recente primeiro, limit/cursor) e cria; `GET/PUT/DELETE /garages/{garageId}/fuel-records/{id}` consulta (`getFuelRecord`), corrige com `If-Match` e anula. O veículo deve estar ativo, na garagem e não ser elétrico (senão 422). Cada abastecimento cria uma única despesa `category=fuel`, `origin=fuel`, `originId` do abastecimento, com o mesmo valor, veículo e data e descrição "Abastecimento" ou "Abastecimento em {posto}"; correção e anulação a acompanham na mesma transação, e ela não é editável pelas rotas de despesas (422).
+
+A sequência por veículo é (data, odômetro) entre registros ativos. Leitura com odômetro maior que o de uma data posterior ou menor que o de uma data anterior exige `historicalReason`; sem ela a resposta é 422 com `type` `urn:garagemotor:problem:odometer-out-of-sequence`, para o cliente pedir a justificativa. Inclusão retroativa coerente não exige justificativa.
+
+Em `getSummary`, intervalo é de um tanque cheio ao seguinte, com volume e custo dos registros depois do primeiro até o último; vale somente com distância positiva, odômetro não decrescente e o mesmo combustível em todos os registros. No período, conta quando as duas pontas estão em [from, to]. `coverage` é `unavailable` sem intervalo válido, `complete` quando todo abastecimento do escopo pertence a um intervalo válido, nenhum é inválido e há um só combustível, e `partial` nos demais casos. `consumptionKmPerLiter` tem duas casas, `costPerKm` são reais por km com quatro, ambos arredondados para longe do zero; com combustíveis distintos entre intervalos válidos, km/l é null. Despesa manual de combustível não gera consumo.
 
 ## Recargas elétricas
 

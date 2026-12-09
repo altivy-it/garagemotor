@@ -830,7 +830,15 @@
                     "default": {
                         "$ref": "#/components/responses/Problem"
                     }
-                }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Cursor"
+                    }
+                ]
             },
             "post": {
                 "operationId": "createFuelRecord",
@@ -866,13 +874,26 @@
                 },
                 {
                     "$ref": "#/components/parameters/Id"
-                },
-                {
-                    "$ref": "#/components/parameters/IfMatch"
                 }
             ],
+            "get": {
+                "operationId": "getFuelRecord",
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/FuelItem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
             "put": {
                 "operationId": "updateFuelRecord",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IfMatch"
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -894,6 +915,11 @@
             },
             "delete": {
                 "operationId": "voidFuelRecord",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IfMatch"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "$ref": "#/components/responses/FuelItem"
