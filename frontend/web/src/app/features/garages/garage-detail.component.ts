@@ -19,6 +19,7 @@ import { ExpenseSectionComponent } from '../expenses/expense-section.component';
 import { ChargingSectionComponent } from '../charging/charging-section.component';
 import { FuelSectionComponent } from '../fuel/fuel-section.component';
 import { MaintenanceSectionComponent } from '../maintenance/maintenance-section.component';
+import { OperationsSectionComponent } from '../operations/operations-section.component';
 import { SearchSectionComponent } from '../search/search-section.component';
 import { VehicleSectionComponent } from '../vehicles/vehicle-section.component';
 import { describeFailure, isSessionEnded } from './feedback';
@@ -43,6 +44,7 @@ import { roleNotices } from './labels';
     ChargingSectionComponent,
     MaintenanceSectionComponent,
     MemberSectionComponent,
+    OperationsSectionComponent,
   ],
   template: `
     @if (loading) {
@@ -107,6 +109,14 @@ import { roleNotices } from './labels';
             [attr.aria-current]="section === 'members' ? 'page' : null"
             >Membros</a
           >
+          @if (role === 'owner') {
+            <a
+              [routerLink]="['/garagens', garage.id, 'dados']"
+              [class.active]="section === 'operations'"
+              [attr.aria-current]="section === 'operations' ? 'page' : null"
+              >Dados</a
+            >
+          }
         </nav>
 
         <div class="page-notice" role="status">
@@ -154,6 +164,13 @@ import { roleNotices } from './labels';
               (notice)="showNotice($event)"
               (failure)="showFailure($event)"
             />
+          } @else if (section === 'operations' && role === 'owner') {
+            <gm-operations-section
+              [garage]="garage"
+              (failure)="showFailure($event)"
+              (changed)="reload()"
+              (deleted)="deletionRequested()"
+            />
           } @else if (section === 'search') {
             <gm-search-section
               [garageId]="garage.id"
@@ -190,8 +207,15 @@ export class GarageDetailComponent implements OnInit {
   garage: Garage | null = null;
   members: Member[] = [];
   role: GarageRole | null = null;
-  section: 'vehicles' | 'fuel' | 'charging' | 'expenses' | 'maintenance' | 'search' | 'members' =
-    'vehicles';
+  section:
+    | 'vehicles'
+    | 'fuel'
+    | 'charging'
+    | 'expenses'
+    | 'maintenance'
+    | 'search'
+    | 'members'
+    | 'operations' = 'vehicles';
   loading = true;
   notFound = false;
   notice = '';
@@ -210,9 +234,9 @@ export class GarageDetailComponent implements OnInit {
   async ngOnInit(): Promise<void> {
     const section: unknown = this.route.snapshot.data['section'];
     this.section =
-      (['members', 'expenses', 'fuel', 'charging', 'maintenance', 'search'] as const).find(
-        (candidate) => candidate === section,
-      ) ?? 'vehicles';
+      (
+        ['members', 'expenses', 'fuel', 'charging', 'maintenance', 'search', 'operations'] as const
+      ).find((candidate) => candidate === section) ?? 'vehicles';
     this.notice = this.notices.take();
     this.router.events
       .pipe(
@@ -237,6 +261,14 @@ export class GarageDetailComponent implements OnInit {
   showNotice(message: string): void {
     this.error = '';
     this.notice = message;
+  }
+
+  /** Pedido aceito (202): a garagem já não está disponível para ninguém; volta à lista com o aviso. */
+  deletionRequested(): void {
+    this.notices.set(
+      `Exclusão de "${this.garage?.attributes.name ?? 'garagem'}" solicitada. Os dados serão eliminados em até 30 dias.`,
+    );
+    void this.router.navigateByUrl('/garagens');
   }
 
   showFailure(error: unknown): void {

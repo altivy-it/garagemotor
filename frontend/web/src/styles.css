@@ -1018,3 +1018,19 @@ input:focus-visible {
 .search-audit {
   margin-top: 24px;
 }
+
+/* Dados da garagem (US6): exportação e exclusão, somente para o owner. */
+.operations-panel {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.operations-panel h3,
+.operations-panel p {
+  margin: 0;
+}
+
+.danger-zone {
+  border-color: var(--gm-error);
+}
