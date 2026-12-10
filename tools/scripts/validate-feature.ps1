@@ -165,7 +165,7 @@ function Get-MissingProfileArtifacts {
         "quality" { @("frontend/web/src/main.ts", "frontend/web/src/index.html") }
         "unit" { @("backend/GarageMotor.Tests/GarageMotor.Tests.csproj") }
         "integration" { @("deploy/Dockerfile.api", "tools/scripts/start-local.ps1", "backend/GarageMotor.Tests/Fixtures/RealEnvironment.cs") }
-        "web-e2e" { @("deploy/Dockerfile.api", "deploy/Dockerfile.web", "tools/scripts/start-local.ps1", "frontend/tests/shared.playwright.config.ts", "frontend/tests/integrated/run-shared-tests.cjs", "frontend/tests/integrated/auth-session.spec.ts") }
+        "web-e2e" { @("deploy/Dockerfile.api", "deploy/Dockerfile.web", "tools/scripts/start-local.ps1", "frontend/tests/shared.playwright.config.ts", "frontend/tests/integrated/run-shared-tests.cjs", "frontend/tests/integrated/auth-session.spec.ts", "frontend/tests/integrated/run-accessibility-tests.cjs", "frontend/tests/accessibility.spec.ts") }
         "android" { @("tools/scripts/test-android.ps1", "frontend/web/android") }
         "load" { @("deploy/Dockerfile.api", "tools/scripts/start-local.ps1", "backend/GarageMotor.Tests/Performance/history-workload.json") }
         "restore" { @("tools/scripts/restore.ps1", "tools/scripts/backup.ps1", "tools/scripts/test-restore.ps1", "backend/GarageMotor.Tests/Operations/BackupRestoreTests.cs", "backend/GarageMotor.Api/Migrations/001_identity_and_operations.sql") }
@@ -352,6 +352,7 @@ try {
             "web-e2e" {
                 Invoke-ContainerCommand -Component "node-lockfile-runner" -WorkingDirectory "/workspace/frontend/web" -CommandArguments @("npm", "ci", "--ignore-scripts", "--no-audit", "--fund=false")
                 Invoke-ContainerCommand -Component "playwright-test-runner" -WorkingDirectory "/workspace/frontend/tests" -CommandArguments @("node", "integrated/run-shared-tests.cjs") -Network "identity-global" -SharedGateway
+                Invoke-ContainerCommand -Component "playwright-test-runner" -WorkingDirectory "/workspace/frontend/tests" -CommandArguments @("node", "integrated/run-accessibility-tests.cjs") -Network "identity-global" -SharedGateway
             }
             "android" { Invoke-LocalScript -Path "tools/scripts/test-android.ps1" -Arguments @("-Engine", $Engine) }
             "load" { Invoke-ContainerCommand -Component "dotnet-sdk-lockfile-runner" -WorkingDirectory "/workspace" -CommandArguments @("dotnet", "test", "backend/GarageMotor.Tests/GarageMotor.Tests.csproj", "--filter-trait", "Category=Load", "--property:RestoreLockedMode=true") -Network @("identity-client", "identity-global") -UseSecretFile -NuGetCache -SharedGateway }

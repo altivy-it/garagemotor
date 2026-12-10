@@ -77,7 +77,10 @@ test(`dados preservados e escrita compatível no estágio ${stage}`, async ({ br
       await page.getByRole('button', { name: 'Entrar', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Suas garagens' })).toBeVisible();
       const garageName = 'Garagem Smoke';
-      const garage = await create(page, '/garages', { name: garageName, timezone: 'America/Sao_Paulo' });
+      const garage = await create(page, '/garages', {
+        name: garageName,
+        timezone: 'America/Sao_Paulo',
+      });
       const vehicle = await create(page, `/garages/${garage}/vehicles`, {
         label: 'Carro Smoke',
         kind: 'car',
@@ -90,7 +93,15 @@ test(`dados preservados e escrita compatível no estágio ${stage}`, async ({ br
         chassis: null,
         state: 'active',
       });
-      state = { email, password, garageId: garage, garageName, vehicleId: vehicle, expenses: [], fuel: [] };
+      state = {
+        email,
+        password,
+        garageId: garage,
+        garageName,
+        vehicleId: vehicle,
+        expenses: [],
+        fuel: [],
+      };
     } else {
       state = JSON.parse(readFileSync(statePath, 'utf8')) as SmokeState;
       await openApp(page);
@@ -103,7 +114,9 @@ test(`dados preservados e escrita compatível no estágio ${stage}`, async ({ br
     // A web atual lista a garagem com qualquer uma das APIs de major igual.
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Suas garagens' })).toBeVisible();
-    await expect(page.getByRole('link', { name: new RegExp(state.garageName) }).first()).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: new RegExp(state.garageName) }).first(),
+    ).toBeVisible();
 
     // Nada escrito em estágios anteriores se perdeu, nem mudou de valor.
     const expenses = await list(page, `/garages/${state.garageId}/expenses`);
@@ -148,7 +161,9 @@ test(`dados preservados e escrita compatível no estágio ${stage}`, async ({ br
       });
     } else {
       // A API anterior não conhece a rota nova; os registros dela seguem no banco expandido.
-      expect((await call(page, 'GET', `/garages/${state.garageId}/fuel-records`)).status()).toBe(404);
+      expect((await call(page, 'GET', `/garages/${state.garageId}/fuel-records`)).status()).toBe(
+        404,
+      );
     }
 
     const description = `Despesa ${stage}`;
@@ -173,7 +188,12 @@ async function openApp(page: Page): Promise<void> {
   await expect(page.getByRole('link', { name: 'GarageMotor, início' })).toBeVisible();
 }
 
-async function call(page: Page, method: 'GET' | 'POST', path: string, body?: unknown): Promise<APIResponse> {
+async function call(
+  page: Page,
+  method: 'GET' | 'POST',
+  path: string,
+  body?: unknown,
+): Promise<APIResponse> {
   const headers: Record<string, string> = {};
   if (method !== 'GET') {
     const csrf = await page.request.get('api/v1/csrf');
@@ -199,8 +219,13 @@ async function create(page: Page, path: string, body: unknown): Promise<string> 
   return (await createResource(page, path, body)).id;
 }
 
-async function list(page: Page, path: string): Promise<{ id: string; attributes: Record<string, unknown> }[]> {
+async function list(
+  page: Page,
+  path: string,
+): Promise<{ id: string; attributes: Record<string, unknown> }[]> {
   const response = await call(page, 'GET', path);
   expect(response.status(), `GET ${path}`).toBe(200);
-  return ((await response.json()) as { items: { id: string; attributes: Record<string, unknown> }[] }).items;
+  return (
+    (await response.json()) as { items: { id: string; attributes: Record<string, unknown> }[] }
+  ).items;
 }

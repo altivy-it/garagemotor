@@ -603,6 +603,9 @@ input:focus-visible {
 }
 
 .item-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   color: var(--gm-ink);
   font-size: 18px;
   font-weight: 600;
