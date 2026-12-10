@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory = $false)]
     [string]$FeatureDirectory = "specs/001-garagem-pessoal",
     [Parameter(Mandatory = $true)]
-    [ValidateSet("quality", "unit", "integration", "web-e2e", "android", "load", "restore")]
+    [ValidateSet("quality", "unit", "integration", "web-e2e", "android", "load", "restore", "smoke")]
     [string]$Profile,
     [ValidateSet("podman")]
     [string]$Engine = "podman",
@@ -36,6 +36,9 @@ function Get-ImageReference {
     if ($null -eq $entry) {
         throw "Image component is missing from deploy/images.lock.json: $Component"
     }
+    if ($null -ne $entry.build) {
+        return Build-DerivedImage -Entry $entry
+    }
 
     $digestProperty = $entry.digestsByPlatform.PSObject.Properties[$containerPlatform]
     if ($null -eq $digestProperty) {
@@ -53,12 +56,41 @@ function Get-ImageReference {
     return "$image@$($digestProperty.Value)"
 }
 
+$derivedImages = @{}
+
+function Build-DerivedImage {
+    param($Entry)
+
+    # Imagem derivada local: base travada por digest e pacote travado por versão e SHA-256; o Dockerfile recusa o build
+    # se o hash ou a versão do libnss3 da base divergirem. A tag é local e a imagem nunca é publicada.
+    if ($derivedImages.ContainsKey($Entry.component)) {
+        return $derivedImages[$Entry.component]
+    }
+    $package = $Entry.packagesByPlatform.PSObject.Properties[$containerPlatform].Value
+    $base = Get-ImageReference -Component $Entry.build.baseComponent
+    $tag = "$($Entry.image):$(($package.version -replace '[^A-Za-z0-9_.-]', '_'))-$($package.sha256.Substring(0, 12))"
+    $buildArguments = @(
+        "build", "--pull=missing", "--platform", $containerPlatform,
+        "-f", (Join-Path $repositoryRoot $Entry.build.dockerfile),
+        "--build-arg", "BASE_IMAGE=$base",
+        "--build-arg", "NSS_TOOLS_VERSION=$($package.version)",
+        "--build-arg", "NSS_TOOLS_SHA256=$($package.sha256)",
+        "-t", $tag, (Join-Path $repositoryRoot "deploy")
+    )
+    & $Engine @buildArguments *> $null
+    if ($LASTEXITCODE -ne 0) {
+        throw "Derived test image build failed; the locked base digest, package version or SHA-256 did not match."
+    }
+    $derivedImages[$Entry.component] = $tag
+    return $tag
+}
+
 function Invoke-ContainerCommand {
     param(
         [string]$Component,
         [string]$WorkingDirectory,
         [string[]]$CommandArguments,
-        [string]$Network,
+        [string[]]$Network = @(),
         [switch]$UseSecretFile,
         [switch]$NuGetCache,
         [switch]$SharedGateway
@@ -68,8 +100,8 @@ function Invoke-ContainerCommand {
         "run", "--rm", "--pull=missing", "--platform", $containerPlatform,
         "--user", "0:0", "-v", "${repositoryRoot}:/workspace:Z"
     )
-    if ($Network) {
-        $runArguments += @("--network", $Network)
+    foreach ($networkName in $Network) {
+        $runArguments += @("--network", $networkName)
     }
     if ($NuGetCache) {
         $runArguments += @("-v", "garagemotor-nuget-cache:/root/.nuget/packages")
@@ -78,11 +110,12 @@ function Invoke-ContainerCommand {
         $runArguments += @("--env-file", $secretPath)
     }
     if ($SharedGateway) {
-        $caPath = [System.IO.Path]::GetFullPath((Join-Path $HOME ".microsoft/usersecrets/Altivy.Identity/certs/rootCA.pem"))
-        if (-not (Test-Path -LiteralPath $caPath -PathType Leaf)) {
-            throw "CA pública da plataforma compartilhada indisponível; nenhum bypass TLS permitido."
+        $gatewayContainers = @(& $Engine ps --filter "label=com.docker.compose.project=altivy-identity" --filter "label=com.docker.compose.service=gateway" --format '{{.Names}}' 2>$null | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+        if ($LASTEXITCODE -ne 0 -or $gatewayContainers.Count -ne 1) {
+            throw "Gateway compartilhado não pôde ser identificado de forma única."
         }
-        $gatewayAddress = & $Engine inspect --format '{{(index .NetworkSettings.Networks "identity-global").IPAddress}}' altivy-identity-gateway 2>$null
+        $caPath = Get-SharedGatewayCaPath -GatewayContainer $gatewayContainers[0]
+        $gatewayAddress = & $Engine inspect --format '{{(index .NetworkSettings.Networks "identity-global").IPAddress}}' $gatewayContainers[0] 2>$null
         $parsedAddress = $null
         if ($LASTEXITCODE -ne 0 -or -not [System.Net.IPAddress]::TryParse("$gatewayAddress".Trim(), [ref]$parsedAddress) -or $parsedAddress.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork) {
             throw "IPv4 público da rede do gateway indisponível."
@@ -100,6 +133,40 @@ function Invoke-ContainerCommand {
     if ($LASTEXITCODE -ne 0) {
         throw "Container profile step failed; output was suppressed to avoid exposing configuration data."
     }
+}
+
+function Get-SharedGatewayCaPath {
+    param([string]$GatewayContainer)
+
+    # Usa somente a CA pública ao lado do certificado servido pelo gateway; a chave privada nunca é montada.
+    $certificateSource = & $Engine inspect --format '{{range .Mounts}}{{if eq .Destination "/etc/nginx/certs/tls.crt"}}{{.Source}}{{end}}{{end}}' $GatewayContainer 2>$null
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace("$certificateSource")) {
+        throw "Certificado público do gateway compartilhado não identificado."
+    }
+    $certificatePath = [System.IO.Path]::GetFullPath("$certificateSource".Trim())
+    $candidate = Join-Path ([System.IO.Path]::GetDirectoryName($certificatePath)) "rootCA.pem"
+    if (-not (Test-Path -LiteralPath $certificatePath -PathType Leaf) -or -not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+        throw "CA pública da plataforma compartilhada indisponível; nenhum bypass TLS permitido."
+    }
+
+    $leaf = [System.Security.Cryptography.X509Certificates.X509CertificateLoader]::LoadCertificateFromFile($certificatePath)
+    $root = [System.Security.Cryptography.X509Certificates.X509CertificateLoader]::LoadCertificateFromFile($candidate)
+    $chain = [System.Security.Cryptography.X509Certificates.X509Chain]::new()
+    try {
+        $chain.ChainPolicy.TrustMode = [System.Security.Cryptography.X509Certificates.X509ChainTrustMode]::CustomRootTrust
+        $chain.ChainPolicy.RevocationMode = [System.Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+        [void]$chain.ChainPolicy.CustomTrustStore.Add($root)
+        if (-not $chain.Build($leaf)) {
+            throw "Certificado do gateway não encadeia na CA pública encontrada; nenhum bypass TLS permitido."
+        }
+    }
+    finally {
+        $chain.Dispose()
+        $leaf.Dispose()
+        $root.Dispose()
+    }
+
+    return $candidate
 }
 
 function Invoke-LocalScript {
@@ -130,10 +197,11 @@ function Get-MissingProfileArtifacts {
         "quality" { @("frontend/web/src/main.ts", "frontend/web/src/index.html") }
         "unit" { @("backend/GarageMotor.Tests/GarageMotor.Tests.csproj") }
         "integration" { @("deploy/Dockerfile.api", "tools/scripts/start-local.ps1", "backend/GarageMotor.Tests/Fixtures/RealEnvironment.cs") }
-        "web-e2e" { @("deploy/Dockerfile.api", "deploy/Dockerfile.web", "tools/scripts/start-local.ps1", "frontend/tests/shared.playwright.config.ts", "frontend/tests/integrated/run-shared-tests.cjs", "frontend/tests/integrated/auth-session.spec.ts") }
+        "web-e2e" { @("deploy/Dockerfile.api", "deploy/Dockerfile.web", "tools/scripts/start-local.ps1", "frontend/tests/shared.playwright.config.ts", "frontend/tests/integrated/run-shared-tests.cjs", "frontend/tests/integrated/auth-session.spec.ts", "frontend/tests/integrated/run-accessibility-tests.cjs", "frontend/tests/accessibility.spec.ts", "deploy/Dockerfile.playwright-nss") }
         "android" { @("tools/scripts/test-android.ps1", "frontend/web/android") }
         "load" { @("deploy/Dockerfile.api", "tools/scripts/start-local.ps1", "backend/GarageMotor.Tests/Performance/history-workload.json") }
-        "restore" { @("tools/scripts/restore.ps1", "backend/GarageMotor.Api/Migrations/001_identity_and_operations.sql") }
+        "restore" { @("tools/scripts/restore.ps1", "tools/scripts/backup.ps1", "tools/scripts/test-restore.ps1", "backend/GarageMotor.Tests/Operations/BackupRestoreTests.cs", "backend/GarageMotor.Api/Migrations/001_identity_and_operations.sql") }
+        "smoke" { @("tools/scripts/test-images.ps1", "deploy/nginx.selfhosted.conf", "frontend/tests/smoke.spec.ts", "frontend/tests/integrated/run-image-smoke.cjs") }
     }
 
     $missing = @($requiredPaths | Where-Object { -not (Test-Path -LiteralPath (Join-Path $repositoryRoot $_)) })
@@ -160,10 +228,11 @@ function Get-RequiredImages {
         "quality" { return @("node-lockfile-runner", "dotnet-sdk-lockfile-runner") }
         "unit" { return @("dotnet-sdk-lockfile-runner") }
         "integration" { return @("dotnet-sdk-lockfile-runner", "postgresql", "nginx") }
-        "web-e2e" { return @("playwright-test-runner", "postgresql", "nginx") }
+        "web-e2e" { return @("playwright-test-runner", "playwright-nss-runner", "postgresql", "nginx") }
         "android" { return @("playwright-test-runner") }
         "load" { return @("dotnet-sdk-lockfile-runner", "postgresql", "nginx") }
         "restore" { return @("dotnet-sdk-lockfile-runner", "postgresql") }
+        "smoke" { return @("dotnet-sdk-lockfile-runner", "dotnet-aspnet-runtime", "node-lockfile-runner", "nginx", "postgresql", "playwright-test-runner") }
     }
 }
 
@@ -248,7 +317,8 @@ try {
     $pendingImages = @()
     foreach ($component in $requiredImages) {
         $entry = $imageLock.images | Where-Object component -eq $component | Select-Object -First 1
-        if ($null -eq $entry -or $null -eq $entry.digestsByPlatform.PSObject.Properties[$containerPlatform]) {
+        $locked = if ($null -eq $entry) { $null } elseif ($null -ne $entry.build) { $entry.packagesByPlatform.PSObject.Properties[$containerPlatform] } else { $entry.digestsByPlatform.PSObject.Properties[$containerPlatform] }
+        if ($null -eq $locked) {
             $pendingImages += $component
         }
     }
@@ -310,15 +380,23 @@ try {
                 Invoke-ContainerCommand -Component "dotnet-sdk-lockfile-runner" -WorkingDirectory "/workspace" -CommandArguments @("dotnet", "test", "backend/GarageMotor.Tests/GarageMotor.Tests.csproj", "--filter-trait", "Category=Unit", "--property:RestoreLockedMode=true") -NuGetCache
             }
             "integration" {
-                Invoke-ContainerCommand -Component "dotnet-sdk-lockfile-runner" -WorkingDirectory "/workspace" -CommandArguments @("dotnet", "test", "backend/GarageMotor.Tests/GarageMotor.Tests.csproj", "--filter-trait", "Category=Integration", "--property:RestoreLockedMode=true") -Network "garagemotor_application" -UseSecretFile -NuGetCache
+                Invoke-ContainerCommand -Component "dotnet-sdk-lockfile-runner" -WorkingDirectory "/workspace" -CommandArguments @("dotnet", "test", "backend/GarageMotor.Tests/GarageMotor.Tests.csproj", "--filter-trait", "Category=Integration", "--property:RestoreLockedMode=true") -Network @("identity-client", "identity-global") -UseSecretFile -NuGetCache -SharedGateway
             }
             "web-e2e" {
                 Invoke-ContainerCommand -Component "node-lockfile-runner" -WorkingDirectory "/workspace/frontend/web" -CommandArguments @("npm", "ci", "--ignore-scripts", "--no-audit", "--fund=false")
                 Invoke-ContainerCommand -Component "playwright-test-runner" -WorkingDirectory "/workspace/frontend/tests" -CommandArguments @("node", "integrated/run-shared-tests.cjs") -Network "identity-global" -SharedGateway
+                Invoke-ContainerCommand -Component "playwright-nss-runner" -WorkingDirectory "/workspace/frontend/tests" -CommandArguments @("node", "integrated/run-accessibility-tests.cjs") -Network "identity-global" -SharedGateway
             }
             "android" { Invoke-LocalScript -Path "tools/scripts/test-android.ps1" -Arguments @("-Engine", $Engine) }
-            "load" { Invoke-ContainerCommand -Component "dotnet-sdk-lockfile-runner" -WorkingDirectory "/workspace" -CommandArguments @("dotnet", "test", "backend/GarageMotor.Tests/GarageMotor.Tests.csproj", "--filter-trait", "Category=Load", "--property:RestoreLockedMode=true") -Network "garagemotor_application" -UseSecretFile -NuGetCache }
-            "restore" { Invoke-LocalScript -Path "tools/scripts/restore.ps1" -Arguments @("-Engine", $Engine) }
+            "load" { Invoke-ContainerCommand -Component "dotnet-sdk-lockfile-runner" -WorkingDirectory "/workspace" -CommandArguments @("dotnet", "test", "backend/GarageMotor.Tests/GarageMotor.Tests.csproj", "--filter-trait", "Category=Load", "--property:RestoreLockedMode=true") -Network @("identity-client", "identity-global") -UseSecretFile -NuGetCache -SharedGateway }
+            "restore" {
+                Ensure-NuGetCache
+                Invoke-LocalScript -Path "tools/scripts/test-restore.ps1" -Arguments @("-Engine", $Engine)
+            }
+            "smoke" {
+                Invoke-ContainerCommand -Component "node-lockfile-runner" -WorkingDirectory "/workspace/frontend/web" -CommandArguments @("npm", "ci", "--ignore-scripts", "--no-audit", "--fund=false")
+                Invoke-LocalScript -Path "tools/scripts/test-images.ps1" -Arguments @("-Engine", $Engine)
+            }
         }
     }
     finally {

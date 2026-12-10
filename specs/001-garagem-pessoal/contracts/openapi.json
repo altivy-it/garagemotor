@@ -110,6 +110,27 @@
                 }
             }
         },
+        "/sessions/current": {
+            "get": {
+                "operationId": "getCurrentSession",
+                "description": "Sessão vigente da requisição (cookie web ou bearer Android), sem token; usada pelo cliente web para restaurar o estado após recarregar a página sem armazenamento no navegador. Cache-Control no-store.",
+                "responses": {
+                    "200": {
+                        "description": "Sessão ativa",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CurrentSession"
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
         "/csrf": {
             "get": {
                 "operationId": "getCsrfToken",
@@ -445,6 +466,26 @@
                     "$ref": "#/components/parameters/GarageId"
                 }
             ],
+            "get": {
+                "operationId": "listInvites",
+                "description": "Somente owner ativo. Convites da garagem com estado efetivo (expired derivado), mais recentes primeiro; nunca inclui código ou hash.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Cursor"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/InviteCollection"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
             "post": {
                 "operationId": "createInvite",
                 "parameters": [
@@ -486,6 +527,35 @@
                 "responses": {
                     "204": {
                         "description": "Convite revogado"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/garages/{garageId}/invites/{id}/code": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/GarageId"
+                },
+                {
+                    "$ref": "#/components/parameters/Id"
+                }
+            ],
+            "post": {
+                "operationId": "issueInviteCode",
+                "description": "Somente owner ativo. Gera novo código de uso único para convite pendente e não expirado, invalida o código anterior e não prorroga as 72 horas. Não é criação de recurso de domínio nem usa Idempotency-Key; repetir gera outro código. Também é usado pelo envio SMTP quando configurado.",
+                "responses": {
+                    "200": {
+                        "description": "Código revelado uma única vez ao owner; Cache-Control no-store, sem log, recibo ou auditoria de conteúdo",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InviteCode"
+                                }
+                            }
+                        }
                     },
                     "default": {
                         "$ref": "#/components/responses/Problem"
@@ -625,25 +695,27 @@
             "parameters": [
                 {
                     "$ref": "#/components/parameters/GarageId"
-                },
-                {
-                    "$ref": "#/components/parameters/Limit"
-                },
-                {
-                    "$ref": "#/components/parameters/Cursor"
-                },
-                {
-                    "$ref": "#/components/parameters/From"
-                },
-                {
-                    "$ref": "#/components/parameters/To"
-                },
-                {
-                    "$ref": "#/components/parameters/VehicleFilter"
                 }
             ],
             "get": {
                 "operationId": "listExpenses",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Cursor"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
+                    },
+                    {
+                        "$ref": "#/components/parameters/VehicleFilter"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "$ref": "#/components/responses/ExpenseCollection"
@@ -687,13 +759,26 @@
                 },
                 {
                     "$ref": "#/components/parameters/Id"
-                },
-                {
-                    "$ref": "#/components/parameters/IfMatch"
                 }
             ],
+            "get": {
+                "operationId": "getExpense",
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/ExpenseItem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
             "put": {
                 "operationId": "updateExpense",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IfMatch"
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -715,6 +800,11 @@
             },
             "delete": {
                 "operationId": "voidExpense",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IfMatch"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "$ref": "#/components/responses/ExpenseItem"
@@ -740,7 +830,15 @@
                     "default": {
                         "$ref": "#/components/responses/Problem"
                     }
-                }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Cursor"
+                    }
+                ]
             },
             "post": {
                 "operationId": "createFuelRecord",
@@ -776,13 +874,26 @@
                 },
                 {
                     "$ref": "#/components/parameters/Id"
-                },
-                {
-                    "$ref": "#/components/parameters/IfMatch"
                 }
             ],
+            "get": {
+                "operationId": "getFuelRecord",
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/FuelItem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
             "put": {
                 "operationId": "updateFuelRecord",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IfMatch"
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -804,6 +915,11 @@
             },
             "delete": {
                 "operationId": "voidFuelRecord",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IfMatch"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "$ref": "#/components/responses/FuelItem"
@@ -818,21 +934,6 @@
             "parameters": [
                 {
                     "$ref": "#/components/parameters/GarageId"
-                },
-                {
-                    "$ref": "#/components/parameters/Limit"
-                },
-                {
-                    "$ref": "#/components/parameters/Cursor"
-                },
-                {
-                    "$ref": "#/components/parameters/From"
-                },
-                {
-                    "$ref": "#/components/parameters/To"
-                },
-                {
-                    "$ref": "#/components/parameters/VehicleFilter"
                 }
             ],
             "get": {
@@ -844,7 +945,24 @@
                     "default": {
                         "$ref": "#/components/responses/Problem"
                     }
-                }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Cursor"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
+                    },
+                    {
+                        "$ref": "#/components/parameters/VehicleFilter"
+                    }
+                ]
             },
             "post": {
                 "operationId": "createElectricCharge",
@@ -940,12 +1058,6 @@
             "parameters": [
                 {
                     "$ref": "#/components/parameters/GarageId"
-                },
-                {
-                    "$ref": "#/components/parameters/Limit"
-                },
-                {
-                    "$ref": "#/components/parameters/Cursor"
                 }
             ],
             "get": {
@@ -957,7 +1069,15 @@
                     "default": {
                         "$ref": "#/components/responses/Problem"
                     }
-                }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Cursor"
+                    }
+                ]
             },
             "post": {
                 "operationId": "createElectricityTariff",
@@ -1001,7 +1121,15 @@
                     "default": {
                         "$ref": "#/components/responses/Problem"
                     }
-                }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Cursor"
+                    }
+                ]
             },
             "post": {
                 "operationId": "createMaintenance",
@@ -1037,13 +1165,15 @@
                 },
                 {
                     "$ref": "#/components/parameters/Id"
-                },
-                {
-                    "$ref": "#/components/parameters/IfMatch"
                 }
             ],
             "put": {
                 "operationId": "updateMaintenance",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IfMatch"
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -1079,7 +1209,15 @@
                     "default": {
                         "$ref": "#/components/responses/Problem"
                     }
-                }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Cursor"
+                    }
+                ]
             },
             "post": {
                 "operationId": "createPlan",
@@ -1115,13 +1253,15 @@
                 },
                 {
                     "$ref": "#/components/parameters/Id"
-                },
-                {
-                    "$ref": "#/components/parameters/IfMatch"
                 }
             ],
             "put": {
                 "operationId": "updatePlan",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IfMatch"
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -1157,7 +1297,15 @@
                     "default": {
                         "$ref": "#/components/responses/Problem"
                     }
-                }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Cursor"
+                    }
+                ]
             },
             "post": {
                 "operationId": "createCommitment",
@@ -1193,13 +1341,15 @@
                 },
                 {
                     "$ref": "#/components/parameters/Id"
-                },
-                {
-                    "$ref": "#/components/parameters/IfMatch"
                 }
             ],
             "put": {
                 "operationId": "updateCommitment",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IfMatch"
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -1328,7 +1478,7 @@
                 "operationId": "searchGarageRecords",
                 "responses": {
                     "200": {
-                        "$ref": "#/components/responses/Collection"
+                        "$ref": "#/components/responses/SearchCollection"
                     },
                     "default": {
                         "$ref": "#/components/responses/Problem"
@@ -1369,6 +1519,25 @@
                     "$ref": "#/components/parameters/GarageId"
                 }
             ],
+            "get": {
+                "operationId": "listAttachments",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ParentKind"
+                    },
+                    {
+                        "$ref": "#/components/parameters/ParentId"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/AttachmentCollection"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
             "post": {
                 "operationId": "createAttachment",
                 "parameters": [
@@ -1401,9 +1570,10 @@
                                     "file": {
                                         "type": "string",
                                         "contentEncoding": "binary",
-                                        "description": "PDF/JPEG/PNG; até 10 MiB; limite de cinco por pai"
+                                        "description": "PDF/JPEG/PNG; até 10 MiB (413 acima); tipo declarado e extensão concordantes (415) e conteúdo do tipo (422 attachment-content); limite de cinco por pai (422 attachment-limit)"
                                     }
-                                }
+                                },
+                                "additionalProperties": false
                             }
                         }
                     }
@@ -1648,6 +1818,26 @@
             "VehicleFilter": {
                 "name": "vehicleId",
                 "in": "query",
+                "schema": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            },
+            "ParentKind": {
+                "name": "parentKind",
+                "in": "query",
+                "required": true,
+                "schema": {
+                    "enum": [
+                        "expense",
+                        "maintenance"
+                    ]
+                }
+            },
+            "ParentId": {
+                "name": "parentId",
+                "in": "query",
+                "required": true,
                 "schema": {
                     "type": "string",
                     "format": "uuid"
@@ -2017,6 +2207,34 @@
                     }
                 }
             },
+            "InviteCollection": {
+                "description": "Coleção autorizada; limite padrão 50, máximo 100",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "items",
+                                "nextCursor"
+                            ],
+                            "properties": {
+                                "items": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "resources.schema.json#/$defs/InviteResource"
+                                    }
+                                },
+                                "nextCursor": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            },
             "VehicleCollection": {
                 "description": "Coleção autorizada; limite padrão 50, máximo 100",
                 "content": {
@@ -2256,6 +2474,62 @@
                                     "type": "array",
                                     "items": {
                                         "$ref": "resources.schema.json#/$defs/ReminderResource"
+                                    }
+                                },
+                                "nextCursor": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "AttachmentCollection": {
+                "description": "Coleção autorizada dos comprovantes não removidos do pai; até cinco, sem paginação (nextCursor sempre null)",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "items",
+                                "nextCursor"
+                            ],
+                            "properties": {
+                                "items": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "resources.schema.json#/$defs/AttachmentResource"
+                                    }
+                                },
+                                "nextCursor": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "SearchCollection": {
+                "description": "Resultados autorizados da garagem, por relevância e desempate por tipo/id; limite padrão 50, máximo 100",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "items",
+                                "nextCursor"
+                            ],
+                            "properties": {
+                                "items": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "resources.schema.json#/$defs/SearchResultResource"
                                     }
                                 },
                                 "nextCursor": {
@@ -2706,7 +2980,8 @@
                     },
                     "energyWh": {
                         "type": "integer",
-                        "minimum": 1
+                        "minimum": 1,
+                        "maximum": 1000000
                     },
                     "odometerKm": {
                         "$ref": "#/components/schemas/Odometer"
@@ -2749,7 +3024,8 @@
                     },
                     "energyWh": {
                         "type": "integer",
-                        "minimum": 1
+                        "minimum": 1,
+                        "maximum": 1000000
                     },
                     "odometerKm": {
                         "$ref": "#/components/schemas/Odometer"
@@ -3087,6 +3363,7 @@
                     "byCategory",
                     "coverage",
                     "consumptionKmPerLiter",
+                    "efficiencyKmPerKwh",
                     "costPerKm",
                     "coveredFrom",
                     "coveredTo",
@@ -3118,6 +3395,14 @@
                             "null"
                         ],
                         "pattern": "^[0-9]+(\\.[0-9]{1,2})?$"
+                    },
+                    "efficiencyKmPerKwh": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+                        "description": "km/kWh entre marcos consecutivos de bateria cheia; null sem intervalo válido"
                     },
                     "costPerKm": {
                         "type": [
@@ -3153,6 +3438,49 @@
                             "null"
                         ],
                         "minimum": 0
+                    }
+                }
+            },
+            "InviteCode": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "inviteId",
+                    "code",
+                    "expiresUtc"
+                ],
+                "properties": {
+                    "inviteId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "code": {
+                        "type": "string",
+                        "minLength": 22,
+                        "maxLength": 22,
+                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                    },
+                    "expiresUtc": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "CurrentSession": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "userId",
+                    "expiresUtc"
+                ],
+                "properties": {
+                    "userId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "expiresUtc": {
+                        "type": "string",
+                        "format": "date-time"
                     }
                 }
             }

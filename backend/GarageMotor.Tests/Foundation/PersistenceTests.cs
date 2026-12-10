@@ -90,7 +90,8 @@ public sealed class PersistenceTests
     [Trait("Category", "Integration")]
     public async Task InitialGarageReceiptIsActorScopedBeforeGarageIdExists()
     {
-        await using var dataSource = RealEnvironment.CreateDataSource();
+        // Tabela sintética temporária: a role runtime não recebe TEMP por menor privilégio.
+        await using var dataSource = RealEnvironment.CreateMigrationDataSource();
         await using var connection = await dataSource.OpenConnectionAsync();
         await ExecuteAsync(
             connection,
@@ -146,7 +147,8 @@ public sealed class PersistenceTests
 
         var monthStart = new DateOnly(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1).AddMonths(1);
         var monthEnd = monthStart.AddMonths(1);
-        var outsideWindow = monthEnd.AddMonths(2);
+        // Bem além de qualquer janela de manutenção, inclusive com relógio avançado por outros testes.
+        var outsideWindow = monthStart.AddYears(50);
         var monthPartition = $"recovery_attempts_{monthStart:yyyyMM}";
         var inWindowAttemptId = Guid.NewGuid();
         var outOfWindowAttemptId = Guid.NewGuid();

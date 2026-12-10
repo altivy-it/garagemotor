@@ -22,6 +22,7 @@ public static class IdentityEndpoints
         group.MapPost("/accounts", RegisterAccountAsync).WithName("registerAccount");
         group.MapPost("/sessions", CreateSessionAsync).WithName("createSession");
         group.MapDelete("/sessions", RevokeSessionAsync).WithName("revokeSession");
+        group.MapGet("/sessions/current", GetCurrentSessionAsync).WithName("getCurrentSession");
         group.MapGet("/csrf", GetCsrfToken).WithName("getCsrfToken");
         group.MapPost("/recovery-requests", RequestRecoveryAsync).WithName("requestRecovery");
         group.MapPost("/recovery-confirmations", ConfirmRecoveryAsync).WithName("confirmRecovery");
@@ -69,6 +70,11 @@ public static class IdentityEndpoints
             return ProblemResponses.Create(context, StatusCodes.Status422UnprocessableEntity);
         }
 
+        if (await attempts.IsBlockedAsync(request.Email, GetOriginKey(context), cancellationToken))
+        {
+            return ProblemResponses.Create(context, StatusCodes.Status429TooManyRequests);
+        }
+
         AccountRecord? account;
         try
         {
@@ -111,6 +117,26 @@ public static class IdentityEndpoints
         return Results.Json(
             new AndroidSessionResponse(account.UserId, session.ExpiresUtc, session.Token),
             statusCode: StatusCodes.Status200OK);
+    }
+
+    /// <summary>
+    /// Sessão vigente da requisição (cookie web ou bearer Android) sem o token: permite ao cliente web
+    /// restaurar o estado após recarregar a página sem guardar nada no armazenamento do navegador.
+    /// </summary>
+    private static async Task<IResult> GetCurrentSessionAsync(
+        IdentityStore store,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetAuthenticatedUserId(context, out var userId) ||
+            !context.Items.TryGetValue(SessionTokenItemKey, out var tokenValue) || tokenValue is not string token ||
+            await store.FindActiveSessionAsync(token, cancellationToken) is not { } session || session.UserId != userId)
+        {
+            return ProblemResponses.Create(context, StatusCodes.Status401Unauthorized);
+        }
+
+        context.Response.Headers.CacheControl = "no-store";
+        return Results.Json(new CurrentSessionResponse(session.UserId, session.ExpiresUtc.UtcDateTime));
     }
 
     private static async Task<IResult> RevokeSessionAsync(
@@ -181,6 +207,12 @@ public static class IdentityEndpoints
         HttpContext context,
         CancellationToken cancellationToken)
     {
+        var accountKey = request.Email is { Length: > 0 and <= 254 } ? request.Email : "invalid-account";
+        if (await attempts.IsBlockedAsync(accountKey, GetOriginKey(context), cancellationToken))
+        {
+            return ProblemResponses.Create(context, StatusCodes.Status429TooManyRequests);
+        }
+
         var validShape = request.Email is not null && request.Email.Length <= 254 &&
                          request.Code is not null && IdentityStore.IsValidRecoveryCode(request.Code) &&
                          request.NewPassword is not null && request.NewPassword.Length is >= 12 and <= 128;
@@ -198,7 +230,6 @@ public static class IdentityEndpoints
             }
         }
 
-        var accountKey = request.Email is { Length: <= 254 } ? request.Email : "invalid-account";
         var decision = await attempts.RecordFailureAsync(accountKey, GetOriginKey(context), cancellationToken);
         return ProblemResponses.Create(
             context,
@@ -208,12 +239,26 @@ public static class IdentityEndpoints
     private static async Task<IResult> RenewOfflineCodesAsync(
         RenewRecoveryCodesRequest request,
         IdentityStore store,
+        RecoveryAttemptStore attempts,
         HttpContext context,
         CancellationToken cancellationToken)
     {
         if (!TryGetAuthenticatedUserId(context, out var userId) || request.CurrentPassword is null)
         {
             return ProblemResponses.Create(context, StatusCodes.Status401Unauthorized);
+        }
+
+        // Reautenticação usa o mesmo limite por conta/origem do login: uma sessão roubada não testa senhas sem limite.
+        var account = await store.FindAccountByIdAsync(userId, cancellationToken);
+        if (account is null)
+        {
+            return ProblemResponses.Create(context, StatusCodes.Status401Unauthorized);
+        }
+
+        var origin = GetOriginKey(context);
+        if (await attempts.IsBlockedAsync(account.EmailNormalized, origin, cancellationToken))
+        {
+            return ProblemResponses.Create(context, StatusCodes.Status429TooManyRequests);
         }
 
         try
@@ -224,7 +269,10 @@ public static class IdentityEndpoints
         }
         catch (InvalidOperationException)
         {
-            return ProblemResponses.Create(context, StatusCodes.Status422UnprocessableEntity);
+            var decision = await attempts.RecordFailureAsync(account.EmailNormalized, origin, cancellationToken);
+            return ProblemResponses.Create(
+                context,
+                decision.Allowed ? StatusCodes.Status422UnprocessableEntity : StatusCodes.Status429TooManyRequests);
         }
         catch (ArgumentException)
         {
@@ -244,6 +292,8 @@ public static class IdentityEndpoints
     }
 
     internal const string SessionTokenItemKey = "GarageMotor.SessionToken";
+
+    private sealed record CurrentSessionResponse(Guid UserId, DateTime ExpiresUtc);
 
     private sealed record RegistrationRequest(string? Email, string? Name, string? Password);
     private sealed record LoginRequest(string? Email, string? Password, string? Channel);

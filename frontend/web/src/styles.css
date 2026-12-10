@@ -165,6 +165,14 @@ input:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.instance-check {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 18px;
+  padding: 0;
+}
+
 .mode-switch {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -403,4 +411,629 @@ input:focus-visible {
   .code-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* Navegação autenticada e telas de garagem (US1). Superfícies opacas; nenhum backdrop-filter. */
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  min-width: 0;
+}
+
+.main-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.main-nav a,
+.section-nav a,
+.text-link {
+  color: var(--gm-ink);
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  padding: 6px 0;
+}
+
+.main-nav a:hover,
+.section-nav a:hover,
+.text-link:hover,
+.item-link:hover {
+  color: var(--gm-primary);
+}
+
+.main-nav a.active,
+.section-nav a.active {
+  border-bottom-color: var(--gm-primary);
+}
+
+.page {
+  width: min(1040px, calc(100% - 40px));
+  margin: 0 auto;
+  padding: 48px 0 80px;
+}
+
+.page h1 {
+  margin: 4px 0 0;
+  font-size: clamp(30px, 4vw, 42px);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.page h1:focus {
+  outline: none;
+}
+
+.page h1:focus-visible {
+  outline: 3px solid var(--gm-focus);
+  outline-offset: 4px;
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.page-actions,
+.form-actions,
+.item-actions,
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.page-notice:empty {
+  display: none;
+}
+
+.page-notice,
+.page-error {
+  display: flex;
+  margin: 0 0 16px;
+}
+
+.role-note {
+  margin: 8px 0 0;
+  color: var(--gm-ink-muted);
+}
+
+.section-nav {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 24px;
+  row-gap: 4px;
+  margin: 0 0 24px;
+  border-bottom: 1px solid var(--gm-line);
+}
+
+/* Em telas estreitas as seções quebram linha em vez de criar rolagem horizontal na página. */
+@media (max-width: 480px) {
+  .section-nav {
+    column-gap: 16px;
+  }
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.section-header h2,
+.subsection-title {
+  margin: 0;
+  font-size: 22px;
+}
+
+.subsection-title {
+  margin: 32px 0 12px;
+  font-size: 18px;
+}
+
+.panel {
+  margin: 0 0 24px;
+  padding: 24px;
+  border: 1px solid var(--gm-line);
+  border-top: 4px solid var(--gm-forest);
+  border-radius: var(--gm-radius);
+  background: var(--gm-surface);
+  box-shadow: 0 12px 32px var(--gm-shadow);
+}
+
+.panel h2,
+.panel h3 {
+  margin: 0 0 16px;
+  font-size: 20px;
+}
+
+.form-panel {
+  display: grid;
+  gap: 16px;
+  max-width: 720px;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 16px;
+}
+
+.item-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--gm-line);
+  border-radius: var(--gm-radius);
+  background: var(--gm-surface);
+  min-width: 0;
+}
+
+.item--archived {
+  background: var(--gm-surface-muted);
+}
+
+.item-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.item-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  color: var(--gm-ink);
+  font-size: 18px;
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  color: var(--gm-ink-muted);
+  font-size: 14px;
+}
+
+.role-chip {
+  padding: 4px 10px;
+  border: 1px solid var(--gm-line);
+  border-radius: 999px;
+  background: var(--gm-surface-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.invite-code {
+  display: grid;
+  gap: 10px;
+  max-width: 720px;
+}
+
+.code-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--gm-line);
+  border-radius: 6px;
+  background: var(--gm-surface-muted);
+  color: var(--gm-ink);
+  font-family: var(--gm-mono);
+  font-size: 14px;
+}
+
+.code-input:focus-visible {
+  outline: 3px solid var(--gm-focus);
+  outline-offset: 2px;
+}
+
+.confirm-dialog {
+  width: min(460px, calc(100% - 32px));
+  padding: 24px;
+  border: 1px solid var(--gm-line);
+  border-radius: var(--gm-radius);
+  background: var(--gm-surface);
+  color: var(--gm-ink);
+  box-shadow: 0 24px 60px var(--gm-shadow);
+}
+
+.confirm-dialog::backdrop {
+  background: var(--gm-ink);
+  opacity: 0.45;
+}
+
+.confirm-dialog h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+
+.confirm-dialog p {
+  margin: 0 0 20px;
+  color: var(--gm-ink-muted);
+}
+
+.dialog-actions {
+  justify-content: flex-end;
+}
+
+@media (max-width: 760px) {
+  .page {
+    width: calc(100% - 32px);
+    padding: 32px 0 64px;
+  }
+
+  .panel {
+    padding: 18px;
+  }
+
+  .item {
+    padding: 14px;
+  }
+}
+
+/* Despesas e totais (US2). A tabela rola dentro do próprio contêiner; a página nunca rola na horizontal. */
+.expense-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  align-items: end;
+  gap: 12px 16px;
+  margin: 0 0 20px;
+  padding: 16px;
+  border: 1px solid var(--gm-line);
+  border-radius: var(--gm-radius);
+  background: var(--gm-surface-muted);
+}
+
+.expense-filter-actions {
+  grid-column: 1 / -1;
+}
+
+.expense-filter-error,
+.expense-choice .gm-field-error {
+  grid-column: 1 / -1;
+}
+
+.expense-choice {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.summary-panel {
+  margin: 0 0 24px;
+}
+
+.summary-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+}
+
+.stat {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 16px 18px;
+  border: 1px solid var(--gm-line);
+  border-radius: var(--gm-radius);
+  background: var(--gm-surface);
+  min-width: 0;
+}
+
+.stat-label {
+  color: var(--gm-ink-muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.stat-value {
+  font-size: 24px;
+  overflow-wrap: anywhere;
+}
+
+.stat-value--muted {
+  color: var(--gm-ink-muted);
+  font-size: 18px;
+}
+
+.stat-note {
+  color: var(--gm-ink-muted);
+  font-size: 13px;
+}
+
+.summary-subtitle {
+  margin: 20px 0 8px;
+  font-size: 16px;
+}
+
+.category-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.category-totals li {
+  display: flex;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--gm-line);
+  border-radius: 999px;
+  background: var(--gm-surface-muted);
+  font-size: 14px;
+}
+
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--gm-line);
+  border-radius: var(--gm-radius);
+  background: var(--gm-surface);
+}
+
+.table-scroll:focus-visible {
+  outline: 3px solid var(--gm-focus);
+  outline-offset: 2px;
+}
+
+.expense-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+
+.expense-table th,
+.expense-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--gm-line);
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.expense-table th {
+  background: var(--gm-surface-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.expense-table .numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.expense-table .expense-description {
+  min-width: 180px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.expense-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Abastecimentos (US3): dez colunas cabem na largura da página no desktop; no celular a tabela rola no contêiner. */
+.fuel-table th,
+.fuel-table td {
+  padding: 12px 10px;
+}
+
+.fuel-table .fuel-station {
+  min-width: 96px;
+  max-width: 200px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Manutenção (US4): lembretes com critério e leitura, planos e compromissos. */
+.reminder-panel,
+.schedule-panel {
+  margin-bottom: 16px;
+}
+
+.reminder-list,
+.schedule-list {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reminder-item,
+.schedule-item {
+  padding: 12px 14px;
+  border: 1px solid var(--gm-line);
+  border-radius: var(--gm-radius);
+  background: var(--gm-surface);
+}
+
+.schedule-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.reminder-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.reminder-item p,
+.schedule-item p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.dialog-fields {
+  margin: 8px 0 16px;
+}
+
+/* Recargas (US8): tarifa doméstica vigente e histórico. */
+.tariff-panel {
+  margin-bottom: 16px;
+}
+
+.tariff-current {
+  margin: 0 0 8px;
+}
+
+.tariff-history {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: var(--gm-ink-muted);
+}
+
+/* Abastecimentos (US3): o checkbox "Tanque cheio" alinha com a base dos campos da grade. */
+.form-grid > .gm-checkbox {
+  display: flex;
+  align-items: center;
+  align-self: end;
+  min-height: 44px;
+}
+
+.expense-row--voided td {
+  color: var(--gm-ink-muted);
+  background: var(--gm-surface-muted);
+}
+
+.expense-row--voided .numeric {
+  text-decoration: line-through;
+}
+
+.expense-table .item-actions {
+  flex-wrap: nowrap;
+}
+
+/* Comprovantes (US5): lista por registro, envio pendente distinto de concluído e download protegido. */
+.attachment-panel {
+  margin-top: 16px;
+}
+
+.attachment-help {
+  margin: 0 0 12px;
+}
+
+.attachment-list {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.attachment-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--gm-line);
+  border-radius: var(--gm-radius);
+  background: var(--gm-surface);
+}
+
+.attachment-item--pending {
+  border-style: dashed;
+}
+
+.attachment-meta {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.attachment-name {
+  overflow-wrap: anywhere;
+}
+
+.attachment-upload {
+  display: grid;
+  gap: 6px;
+  max-width: 420px;
+}
+
+.attachment-upload input[type='file'] {
+  max-width: 100%;
+}
+
+/* Busca (US7): registros por tipo e auditoria do owner. */
+.search-form {
+  display: grid;
+  gap: 12px;
+  max-width: 640px;
+}
+
+.search-results {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.search-item {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  padding: 12px 14px;
+  border: 1px solid var(--gm-line);
+  border-radius: var(--gm-radius);
+  background: var(--gm-surface);
+}
+
+.search-text,
+.search-id {
+  overflow-wrap: anywhere;
+}
+
+.search-audit {
+  margin-top: 24px;
+}
+
+/* Dados da garagem (US6): exportação e exclusão, somente para o owner. */
+.operations-panel {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.operations-panel h3,
+.operations-panel p {
+  margin: 0;
+}
+
+.danger-zone {
+  border-color: var(--gm-error);
 }

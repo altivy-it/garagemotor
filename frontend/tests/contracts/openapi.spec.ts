@@ -48,6 +48,8 @@ const expectedItemKinds: Record<string, string> = {
   acceptInvite: 'invite',
   getVehicle: 'vehicle',
   updateVehicle: 'vehicle',
+  getExpense: 'expense',
+  getFuelRecord: 'fuel',
   updateExpense: 'expense',
   voidExpense: 'expense',
   updateFuelRecord: 'fuel',
@@ -65,6 +67,7 @@ const expectedItemKinds: Record<string, string> = {
 const expectedCollectionKinds: Record<string, string> = {
   listGarages: 'garage',
   listMembers: 'member',
+  listInvites: 'invite',
   listVehicles: 'vehicle',
   listExpenses: 'expense',
   listFuelRecords: 'fuel',
@@ -94,6 +97,7 @@ const nullableAttributes: Record<string, string[]> = {
   ReminderAttributes: ['dueOn', 'dueKm', 'lastReadingOn', 'lastReadingKm'],
   AttachmentAttributes: ['parentDate', 'sha256'],
   ExportAttributes: ['sha256'],
+  SearchResultAttributes: ['occurredOn', 'vehicleId'],
 };
 
 const uuid = '11111111-1111-4111-8111-111111111111';
@@ -223,7 +227,11 @@ function collectReferences(value: unknown, references: string[] = []): string[] 
   return references;
 }
 
-function operationAt(operationId: string): { method: string; path: string; operation: JsonObject } {
+function operationAt(operationId: string): {
+  method: string;
+  path: string;
+  operation: JsonObject;
+} {
   for (const [path, pathItem] of Object.entries(openApi.paths as JsonObject)) {
     for (const [method, operation] of Object.entries(pathItem as JsonObject)) {
       if (
@@ -337,31 +345,56 @@ test('all twelve domain creation and other operations declare only their own res
   }
 });
 
-test('search retains the resource union while domain responses reject other kinds and private fields', () => {
+test('search returns only closed results while domain responses reject other kinds and private fields', () => {
   const garageResponse = responseValidator('createGarage');
   const vehicleList = responseValidator('listVehicles');
   const search = responseValidator('searchGarageRecords');
   const searchKinds = allowedResourceKinds(
     collectionItemSchema(successResponse('searchGarageRecords').schema),
   );
-  const expectedSearchKinds = [
-    ...new Set([...Object.values(expectedItemKinds), ...Object.values(expectedCollectionKinds)]),
-  ];
+  const result = {
+    id: uuid,
+    version: 1,
+    kind: 'searchResult',
+    attributes: {
+      recordKind: 'vehicle',
+      text: 'Carro Marca Modelo',
+      occurredOn: null,
+      vehicleId: uuid,
+    },
+  };
 
-  expect(searchKinds.sort()).toEqual(expectedSearchKinds.sort());
+  // US7 (T072): a busca não devolve o recurso completo, para não expor placa, Renavam, chassi ou valores.
+  expect(searchKinds).toEqual(['searchResult']);
+  expect(search({ items: [result], nextCursor: null })).toBe(true);
+  expect(search({ items: [garage, vehicle], nextCursor: null })).toBe(false);
+  expect(
+    search({
+      items: [{ ...result, attributes: { ...result.attributes, plate: 'ABC1D23' } }],
+      nextCursor: null,
+    }),
+  ).toBe(false);
+  expect(
+    search({
+      items: [{ ...result, attributes: { ...result.attributes, recordKind: 'attachment' } }],
+      nextCursor: null,
+    }),
+  ).toBe(false);
   expect(garageResponse(garage)).toBe(true);
   expect(garageResponse(vehicle)).toBe(false);
   expect(garageResponse({ ...garage, unexpected: true })).toBe(false);
   expect(garageResponse({ ...garage, version: '1' })).toBe(false);
   expect(
-    garageResponse({ ...garage, attributes: { ...garage.attributes, passwordHash: 'fictício' } }),
+    garageResponse({
+      ...garage,
+      attributes: { ...garage.attributes, passwordHash: 'fictício' },
+    }),
   ).toBe(false);
   expect(vehicleList({ items: [vehicle], nextCursor: null })).toBe(true);
   expect(vehicleList({ items: [vehicle], nextCursor: 'cursor' })).toBe(true);
   expect(vehicleList({ items: [vehicle] })).toBe(false);
   expect(vehicleList({ items: [vehicle], nextCursor: 123 })).toBe(false);
   expect(vehicleList({ items: [garage], nextCursor: null })).toBe(false);
-  expect(search({ items: [garage, vehicle], nextCursor: null })).toBe(true);
 });
 
 test('public resources are closed and member identifiers use UUID schemas', () => {
@@ -371,8 +404,8 @@ test('public resources are closed and member identifiers use UUID schemas', () =
   );
   const attributeNames = Object.keys(definitions).filter((name) => name.endsWith('Attributes'));
 
-  expect(resourceNames).toHaveLength(14);
-  expect(attributeNames).toHaveLength(14);
+  expect(resourceNames).toHaveLength(15);
+  expect(attributeNames).toHaveLength(15);
 
   for (const name of [...resourceNames, ...attributeNames]) {
     expect((definitions[name] as JsonObject).additionalProperties, name).toBe(false);
@@ -387,8 +420,29 @@ test('public resources are closed and member identifiers use UUID schemas', () =
   expect(operationAt('listMembers').path).toBe('/garages/{garageId}/members');
   expect(operationAt('changeMemberRole').path).toBe('/garages/{garageId}/members/{id}');
 
+  // Valida somente o formato UUID de {id}; a igualdade com Member.user_id fica para T021/T027.
+  for (const operationId of ['changeMemberRole', 'revokeMember']) {
+    const { path, operation } = operationAt(operationId);
+    expect(path, operationId).toBe('/garages/{garageId}/members/{id}');
+    const pathItem = (openApi.paths as JsonObject)[path] as JsonObject;
+    const parameters = [
+      ...((pathItem.parameters as unknown[] | undefined) ?? []),
+      ...((operation.parameters as unknown[] | undefined) ?? []),
+    ].map(resolveParameter);
+    const memberId = parameters.find(
+      (parameter) => parameter.in === 'path' && parameter.name === 'id',
+    );
+    expect(memberId?.required, operationId).toBe(true);
+    expect(memberId?.schema, operationId).toEqual({
+      type: 'string',
+      format: 'uuid',
+    });
+  }
+
   const memberAttributes = definitions.MemberAttributes as JsonObject;
-  expect((memberAttributes.properties as JsonObject).userId).toEqual({ $ref: '#/$defs/Uuid' });
+  expect((memberAttributes.properties as JsonObject).userId).toEqual({
+    $ref: '#/$defs/Uuid',
+  });
 });
 
 test('nullable response attributes remain required and reject incompatible types', () => {
@@ -468,4 +522,56 @@ test('audit search is owner-only and excludes changed values and private data', 
   expect(Object.keys(audit.properties as JsonObject).sort()).toEqual(expectedProperties.sort());
   expect(JSON.stringify(audit).toLowerCase()).not.toContain('password');
   expect(JSON.stringify(audit).toLowerCase()).not.toContain('token');
+});
+
+test('invite codes are delivered once to the owner without becoming a domain creation', () => {
+  const { method, path, operation } = operationAt('issueInviteCode');
+  expect({ method, path }).toEqual({
+    method: 'post',
+    path: '/garages/{garageId}/invites/{id}/code',
+  });
+  const parameters = [
+    ...(((openApi.paths as JsonObject)[path] as JsonObject).parameters as unknown[]),
+    ...((operation.parameters as unknown[] | undefined) ?? []),
+  ].map(resolveParameter);
+  expect(parameters.map((parameter) => parameter.name)).toEqual(['garageId', 'id']);
+  expect(Object.keys(expectedCreationKinds)).not.toContain('issueInviteCode');
+
+  const validate = responseValidator('issueInviteCode');
+  const code = {
+    inviteId: '0f8fad5b-d9cb-469f-a165-70867728950e',
+    code: 'AbCdEfGhIjKlMnOpQrSt_-',
+    expiresUtc: '2026-12-11T12:00:00Z',
+  };
+  expect(validate(code)).toBe(true);
+  expect(validate({ ...code, code: 'curto' })).toBe(false);
+  expect(validate({ ...code, tokenHash: 'x' })).toBe(false);
+  expect(validate({ inviteId: code.inviteId, expiresUtc: code.expiresUtc })).toBe(false);
+
+  const invite = responseValidator('createInvite');
+  expect(
+    invite({
+      id: code.inviteId,
+      version: 1,
+      kind: 'invite',
+      attributes: {
+        email: 'a@example.test',
+        role: 'reader',
+        state: 'pending',
+        expiresUtc: code.expiresUtc,
+        code: code.code,
+      },
+    }),
+  ).toBe(false);
+});
+
+test('current session restores web state without exposing the session token', () => {
+  const validate = responseValidator('getCurrentSession');
+  const session = {
+    userId: '0f8fad5b-d9cb-469f-a165-70867728950e',
+    expiresUtc: '2026-12-08T23:00:00Z',
+  };
+  expect(validate(session)).toBe(true);
+  expect(validate({ ...session, token: 'segredo' })).toBe(false);
+  expect(validate({ userId: session.userId })).toBe(false);
 });

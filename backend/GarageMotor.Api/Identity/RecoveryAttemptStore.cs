@@ -15,6 +15,35 @@ public sealed class RecoveryAttemptStore(Database database)
 
     private readonly Database database = database ?? throw new ArgumentNullException(nameof(database));
 
+    /// <summary>
+    /// Indica se a conta ou a origem já atingiu o limite na janela móvel; deve ser consultado antes de
+    /// verificar a credencial, para que um acerto após o limite também seja recusado.
+    /// </summary>
+    public async Task<bool> IsBlockedAsync(
+        string normalizedAccount,
+        string origin,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(normalizedAccount);
+        ArgumentException.ThrowIfNullOrWhiteSpace(origin);
+
+        var accountHash = HashKey("account", IdentityStore.NormalizeEmail(normalizedAccount));
+        var originHash = HashKey("origin", origin.Trim());
+
+        return await database.ExecuteInTransactionAsync(
+            Guid.NewGuid(),
+            null,
+            async (connection, transaction, token) =>
+            {
+                await AcquireRateLimitLockAsync(connection, transaction, accountHash, originHash, token);
+                await DeleteExpiredAttemptsAsync(connection, transaction, accountHash, originHash, token);
+                var accountFailures = await CountFailuresAsync(connection, transaction, "account_key_hash", accountHash, token);
+                var originFailures = await CountFailuresAsync(connection, transaction, "origin_key_hash", originHash, token);
+                return accountFailures >= AccountFailureLimit || originFailures >= OriginFailureLimit;
+            },
+            cancellationToken);
+    }
+
     public async Task<RecoveryAttemptDecision> RecordFailureAsync(
         string normalizedAccount,
         string origin,

@@ -373,7 +373,7 @@ public sealed class IdentityStore(Database database)
             character is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '-' or '_');
     }
 
-    private async Task<AccountRecord?> FindAccountByIdAsync(Guid userId, CancellationToken cancellationToken)
+    public async Task<AccountRecord?> FindAccountByIdAsync(Guid userId, CancellationToken cancellationToken = default)
     {
         EnsureIdentifier(userId, nameof(userId));
         return await database.ExecuteInTransactionAsync(

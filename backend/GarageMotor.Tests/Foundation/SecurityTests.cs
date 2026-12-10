@@ -22,10 +22,10 @@ public sealed class SecurityTests
     {
         using var account = await CreateWebAccountAsync();
         using var knownResponse = await account.Client.PostAsJsonAsync(
-            "/api/v1/recovery-requests",
+            "api/v1/recovery-requests",
             new { email = account.Email });
         using var unknownResponse = await account.Client.PostAsJsonAsync(
-            "/api/v1/recovery-requests",
+            "api/v1/recovery-requests",
             new { email = $"missing-{Guid.NewGuid():N}@example.test" });
 
         Assert.Equal(HttpStatusCode.Accepted, knownResponse.StatusCode);
@@ -44,7 +44,7 @@ public sealed class SecurityTests
         using var account = await CreateWebAccountAsync();
         using var missingCsrfRequest = CreateJsonRequest(
             HttpMethod.Post,
-            "/api/v1/recovery-codes",
+            "api/v1/recovery-codes",
             new { currentPassword = InitialPassword });
         using var missingCsrfResponse = await account.Client.SendAsync(missingCsrfRequest);
         Assert.True(
@@ -54,7 +54,7 @@ public sealed class SecurityTests
         var csrfToken = await GetCsrfTokenAsync(account);
         using var foreignOriginRequest = CreateJsonRequest(
             HttpMethod.Post,
-            "/api/v1/recovery-codes",
+            "api/v1/recovery-codes",
             new { currentPassword = InitialPassword });
         foreignOriginRequest.Headers.Add("Origin", "https://untrusted.invalid");
         foreignOriginRequest.Headers.Add("X-CSRF-Token", csrfToken);
@@ -62,13 +62,13 @@ public sealed class SecurityTests
         Assert.Equal(HttpStatusCode.Forbidden, foreignOriginResponse.StatusCode);
 
         var trustedOrigin = account.Client.BaseAddress!.GetLeftPart(UriPartial.Authority);
-        using var revokeRequest = new HttpRequestMessage(HttpMethod.Delete, "/api/v1/sessions");
+        using var revokeRequest = new HttpRequestMessage(HttpMethod.Delete, "api/v1/sessions");
         revokeRequest.Headers.Add("Origin", trustedOrigin);
         revokeRequest.Headers.Add("X-CSRF-Token", csrfToken);
         using var revokeResponse = await account.Client.SendAsync(revokeRequest);
         Assert.Equal(HttpStatusCode.NoContent, revokeResponse.StatusCode);
 
-        using var garagesResponse = await account.Client.GetAsync("/api/v1/garages");
+        using var garagesResponse = await account.Client.GetAsync("api/v1/garages");
         Assert.Equal(HttpStatusCode.Unauthorized, garagesResponse.StatusCode);
     }
 
@@ -82,7 +82,7 @@ public sealed class SecurityTests
         var trustedOrigin = account.Client.BaseAddress!.GetLeftPart(UriPartial.Authority);
         using var request = CreateJsonRequest(
             HttpMethod.Post,
-            "/api/v1/recovery-codes",
+            "api/v1/recovery-codes",
             new { currentPassword = InitialPassword });
         request.Headers.Add("Origin", trustedOrigin);
         request.Headers.Add("X-CSRF-Token", csrfToken);
@@ -138,17 +138,17 @@ public sealed class SecurityTests
 
         for (var attempt = 0; attempt < 5; attempt++)
         {
-            using var response = await client.PostAsJsonAsync("/api/v1/recovery-confirmations", invalidRecovery);
+            using var response = await client.PostAsJsonAsync("api/v1/recovery-confirmations", invalidRecovery);
             Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
         }
 
-        using var blockedResponse = await client.PostAsJsonAsync("/api/v1/recovery-confirmations", invalidRecovery);
+        using var blockedResponse = await client.PostAsJsonAsync("api/v1/recovery-confirmations", invalidRecovery);
         Assert.Equal(HttpStatusCode.TooManyRequests, blockedResponse.StatusCode);
 
         var concurrentEmail = $"concurrent-{Guid.NewGuid():N}@example.test";
         var requests = Enumerable.Range(0, 8)
             .Select(_ => client.PostAsJsonAsync(
-                "/api/v1/recovery-confirmations",
+                "api/v1/recovery-confirmations",
                 invalidRecovery with { email = concurrentEmail }))
             .ToArray();
         var responses = await Task.WhenAll(requests);
@@ -166,6 +166,8 @@ public sealed class SecurityTests
             {
                 response.Dispose();
             }
+
+            await DeleteTestRecoveryAttemptsAsync(GetConnectionString(), [email, concurrentEmail], []);
         }
     }
 
@@ -355,19 +357,123 @@ public sealed class SecurityTests
         }
     }
 
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task CorrectPasswordIsRefusedAfterFiveFailedLoginsInTheWindow()
+    {
+        using var account = await CreateWebAccountAsync();
+        try
+        {
+            for (var attempt = 0; attempt < 5; attempt++)
+            {
+                using var failed = await account.Client.PostAsJsonAsync(
+                    "api/v1/sessions",
+                    new { email = account.Email, password = "GarageMotor-Wrong-Password-2026!", channel = "web" });
+                Assert.Equal(HttpStatusCode.UnprocessableEntity, failed.StatusCode);
+            }
+
+            using var blocked = await account.Client.PostAsJsonAsync(
+                "api/v1/sessions",
+                new { email = account.Email, password = InitialPassword, channel = "web" });
+            Assert.Equal(HttpStatusCode.TooManyRequests, blocked.StatusCode);
+            Assert.False(blocked.Headers.Contains("Set-Cookie"));
+        }
+        finally
+        {
+            await DeleteTestRecoveryAttemptsAsync(GetConnectionString(), [account.Email], []);
+            await DeleteTestUserAsync(GetConnectionString(), account.UserId);
+        }
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task OfflineCodeRenewalLimitsReauthenticationFailures()
+    {
+        using var account = await CreateWebAccountAsync();
+        try
+        {
+            var csrfToken = await GetCsrfTokenAsync(account);
+            for (var attempt = 0; attempt < 5; attempt++)
+            {
+                using var failed = await RenewCodesAsync(account, csrfToken, "GarageMotor-Wrong-Password-2026!");
+                Assert.Equal(HttpStatusCode.UnprocessableEntity, failed.StatusCode);
+            }
+
+            using var blockedWrong = await RenewCodesAsync(account, csrfToken, "GarageMotor-Wrong-Password-2026!");
+            Assert.Equal(HttpStatusCode.TooManyRequests, blockedWrong.StatusCode);
+            using var blockedCorrect = await RenewCodesAsync(account, csrfToken, InitialPassword);
+            Assert.Equal(HttpStatusCode.TooManyRequests, blockedCorrect.StatusCode);
+            Assert.DoesNotContain("codes", await blockedCorrect.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            await DeleteTestRecoveryAttemptsAsync(GetConnectionString(), [account.Email], []);
+            await DeleteTestUserAsync(GetConnectionString(), account.UserId);
+        }
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task ValidOfflineCodeIsRefusedAfterFiveFailedConfirmationsInTheWindow()
+    {
+        using var account = await CreateWebAccountAsync();
+        try
+        {
+            var csrfToken = await GetCsrfTokenAsync(account);
+            using var renewed = await RenewCodesAsync(account, csrfToken, InitialPassword);
+            Assert.Equal(HttpStatusCode.OK, renewed.StatusCode);
+            using var batch = JsonDocument.Parse(await renewed.Content.ReadAsStringAsync());
+            var validCode = batch.RootElement.GetProperty("codes")[0].GetString()!;
+
+            using var anonymous = RealEnvironment.CreateProxyClient(allowAutoRedirect: false, useCookies: false);
+            const string newPassword = "GarageMotor-Recovered-Password-2026!";
+            for (var attempt = 0; attempt < 5; attempt++)
+            {
+                using var failed = await anonymous.PostAsJsonAsync(
+                    "api/v1/recovery-confirmations",
+                    new { email = account.Email, code = "AAAAAAAAAAAAAAAAAAAAAA", newPassword });
+                Assert.Equal(HttpStatusCode.UnprocessableEntity, failed.StatusCode);
+            }
+
+            using var blocked = await anonymous.PostAsJsonAsync(
+                "api/v1/recovery-confirmations",
+                new { email = account.Email, code = validCode, newPassword });
+            Assert.Equal(HttpStatusCode.TooManyRequests, blocked.StatusCode);
+
+            // A senha não foi trocada: a credencial original continua válida após a janela ser limpa.
+            await DeleteTestRecoveryAttemptsAsync(GetConnectionString(), [account.Email], []);
+            using var signIn = await anonymous.PostAsJsonAsync(
+                "api/v1/sessions",
+                new { email = account.Email, password = InitialPassword, channel = "web" });
+            Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
+        }
+        finally
+        {
+            await DeleteTestRecoveryAttemptsAsync(GetConnectionString(), [account.Email], []);
+            await DeleteTestUserAsync(GetConnectionString(), account.UserId);
+        }
+    }
+
+    private static async Task<HttpResponseMessage> RenewCodesAsync(WebAccount account, string csrfToken, string currentPassword)
+    {
+        using var request = CreateJsonRequest(HttpMethod.Post, "api/v1/recovery-codes", new { currentPassword });
+        request.Headers.Add("Origin", account.Client.BaseAddress!.GetLeftPart(UriPartial.Authority));
+        request.Headers.Add("X-CSRF-Token", csrfToken);
+        return await account.Client.SendAsync(request);
+    }
+
     private static async Task<WebAccount> CreateWebAccountAsync()
     {
         var email = $"security-{Guid.NewGuid():N}@example.test";
-        var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false };
-        var client = new HttpClient(handler) { BaseAddress = RealEnvironment.ProxyBaseUri };
+        var client = RealEnvironment.CreateProxyClient(allowAutoRedirect: false, useCookies: false);
 
         using var registrationResponse = await client.PostAsJsonAsync(
-            "/api/v1/accounts",
+            "api/v1/accounts",
             new { email, name = "Security integration test", password = InitialPassword });
         Assert.Equal(HttpStatusCode.Accepted, registrationResponse.StatusCode);
 
         using var sessionResponse = await client.PostAsJsonAsync(
-            "/api/v1/sessions",
+            "api/v1/sessions",
             new { email, password = InitialPassword, channel = "web" });
         Assert.Equal(HttpStatusCode.OK, sessionResponse.StatusCode);
         Assert.True(sessionResponse.Headers.TryGetValues("Set-Cookie", out var cookieHeaders));
@@ -387,10 +493,7 @@ public sealed class SecurityTests
 
     private static HttpClient CreateHttpClient()
     {
-        return new HttpClient(new HttpClientHandler { UseProxy = false })
-        {
-            BaseAddress = RealEnvironment.ProxyBaseUri,
-        };
+        return RealEnvironment.CreateProxyClient();
     }
 
     private static string GetConnectionString()
@@ -444,7 +547,7 @@ public sealed class SecurityTests
 
     private static async Task<string> GetCsrfTokenAsync(WebAccount account)
     {
-        using var response = await account.Client.GetAsync("/api/v1/csrf");
+        using var response = await account.Client.GetAsync("api/v1/csrf");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         CaptureCookiesForLocalProxy(account.Client, response);
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());

@@ -43,6 +43,9 @@ for (const viewport of [
       expect(sessionResponse.status()).toBe(200);
       const sessionBody = await sessionResponse.json();
       expect('token' in sessionBody).toBe(false);
+      // Após o login a pessoa chega às suas garagens; o painel da sessão fica em Conta.
+      await expect(page.getByRole('heading', { name: 'Suas garagens' })).toBeVisible();
+      await page.getByRole('link', { name: 'Conta', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Sua garagem está pronta.' })).toBeVisible();
       const sessionCookie = (await context.cookies()).find(cookie => cookie.name === '__Host-gm-session');
       expect(!!sessionCookie).toBe(true);
@@ -76,14 +79,30 @@ for (const viewport of [
         expect(await recoveryPassword.evaluate((field, value) => field instanceof HTMLInputElement && field.value === value, password)).toBe(true);
         expect((await context.cookies()).some(cookie => cookie.name === '__Host-gm-session' && cookie.value === sessionCookie?.value)).toBe(true);
       }
-      expect(await page.evaluate(() => Object.keys(localStorage).some(key => /token|session|bearer/i.test(key)))).toBe(false);
+      expect(await page.evaluate((cookieValue) => {
+        const stores = [localStorage, sessionStorage];
+        return stores.some(store => Object.keys(store).some(key => /token|session|bearer/i.test(key) || (!!cookieValue && (store.getItem(key) ?? '').includes(cookieValue))))
+          || document.cookie.includes('__Host-gm-session');
+      }, sessionCookie?.value ?? '')).toBe(false);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       const missingCsrf = await page.request.delete('api/v1/sessions', { headers: { Origin: 'https://localhost:7443' } });
       expect(missingCsrf.status()).toBe(400);
+      await fillSecret(recoveryPassword, randomBytes(24).toString('hex'));
+      const rejectedRenewal = page.waitForResponse(response => response.url().endsWith('/garagemotor/api/v1/recovery-codes'));
+      await page.getByRole('button', { name: 'Renovar códigos offline' }).click();
+      expect((await rejectedRenewal).status()).toBe(422);
+      await expect(page.getByRole('alert')).toBeVisible();
+      await expect(page.locator('.code-grid li')).toHaveCount(0);
+      await expect.poll(() => recoveryPassword.evaluate(field => field instanceof HTMLInputElement && field.value === '')).toBe(true);
+      await fillSecret(recoveryPassword, password);
       const recovery = page.waitForResponse(response => response.url().endsWith('/garagemotor/api/v1/recovery-codes'));
       await page.getByRole('button', { name: 'Renovar códigos offline' }).click();
-      expect((await recovery).status()).toBe(200);
+      const recoveryResponse = await recovery;
+      expect(recoveryResponse.status()).toBe(200);
+      expect(recoveryResponse.headers()['cache-control']).toContain('no-store');
       await expect(page.locator('.code-grid li')).toHaveCount(10);
+      const offlineCode = (await page.locator('.code-grid li code').first().textContent())?.trim() ?? '';
+      expect(offlineCode).toMatch(/^[A-Za-z0-9_-]{22}$/);
       const antiforgery = (await context.cookies()).find(cookie => cookie.name === '__Host-gm-antiforgery');
       expect({ secure: antiforgery?.secure, httpOnly: antiforgery?.httpOnly }).toEqual({ secure: true, httpOnly: true });
       await page.getByRole('button', { name: 'Fechar códigos' }).click();
@@ -92,6 +111,42 @@ for (const viewport of [
       expect((await signedOut).status()).toBe(204);
       await expect(page.getByRole('heading', { name: 'Entre na sua conta' })).toBeVisible();
       expect((await context.cookies()).some(cookie => cookie.name === '__Host-gm-session')).toBe(false);
+
+      // Recuperação pela interface com código offline, sem SMTP: resposta genérica, troca de senha e uso único.
+      await page.getByRole('button', { name: 'Esqueci minha senha' }).click();
+      await page.getByLabel('E-mail da conta', { exact: true }).fill(email);
+      const requested = page.waitForResponse(response => response.url().endsWith('/garagemotor/api/v1/recovery-requests'));
+      await page.getByRole('button', { name: 'Solicitar recuperação' }).click();
+      expect((await requested).status()).toBe(202);
+      await expect(page.getByRole('status').filter({ hasText: 'Se a conta existir' })).toBeVisible();
+      const newPassword = randomBytes(24).toString('hex');
+      await fillSecret(page.getByLabel('Código de 22 caracteres', { exact: true }), offlineCode);
+      await fillSecret(page.getByLabel('Nova senha', { exact: true }), newPassword);
+      const confirmed = page.waitForResponse(response => response.url().endsWith('/garagemotor/api/v1/recovery-confirmations'));
+      await page.getByRole('button', { name: 'Alterar senha' }).click();
+      expect((await confirmed).status()).toBe(204);
+      await expect(page.getByRole('status').filter({ hasText: 'Senha alterada' })).toBeVisible();
+
+      await page.getByLabel('E-mail', { exact: true }).fill(email);
+      await fillSecret(page.getByLabel('Senha', { exact: true }), password);
+      const oldPasswordAttempt = page.waitForResponse(response => response.url().endsWith('/garagemotor/api/v1/sessions'));
+      await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+      expect((await oldPasswordAttempt).status()).toBe(422);
+      await expect(page.getByRole('alert')).toBeVisible();
+
+      await fillSecret(page.getByLabel('Senha', { exact: true }), newPassword);
+      const newPasswordAttempt = page.waitForResponse(response => response.url().endsWith('/garagemotor/api/v1/sessions'));
+      await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+      expect((await newPasswordAttempt).status()).toBe(200);
+      await expect(page.getByRole('heading', { name: 'Suas garagens' })).toBeVisible();
+      await page.getByRole('link', { name: 'Conta', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'Sua garagem está pronta.' })).toBeVisible();
+
+      const reused = await page.request.post('api/v1/recovery-confirmations', { data: { email, code: offlineCode, newPassword: randomBytes(24).toString('hex') } });
+      expect(reused.status()).toBe(422);
+      const signedOutAgain = page.waitForResponse(response => response.url().endsWith('/garagemotor/api/v1/sessions') && response.request().method() === 'DELETE');
+      await page.getByRole('button', { name: 'Encerrar sessão' }).click();
+      expect((await signedOutAgain).status()).toBe(204);
     });
   });
 }

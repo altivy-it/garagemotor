@@ -11,7 +11,7 @@ RUN dotnet restore backend/GarageMotor.Api/GarageMotor.Api.csproj --configfile b
     && dotnet build backend/GarageMotor.Api/GarageMotor.Api.csproj --no-restore --configuration Debug
 WORKDIR /workspace/backend/GarageMotor.Api
 ENV ASPNETCORE_URLS=http://+:8080
-RUN install -d -o 1654 -g 1654 /var/lib/garagemotor/keys
+RUN install -d -m 0700 -o 1654 -g 1654 /var/lib/garagemotor/keys /var/lib/garagemotor/files
 USER 1654:1654
 EXPOSE 8080
 CMD ["dotnet", "run", "--no-build", "--no-restore", "--urls", "http://0.0.0.0:8080"]
@@ -28,7 +28,7 @@ COPY --from=publish /out/ ./
 COPY backend/GarageMotor.Api/Migrations/ ./Migrations/
 COPY specs/001-garagem-pessoal/contracts/openapi.json specs/001-garagem-pessoal/contracts/resources.schema.json ./contracts/
 COPY LICENSE NOTICE.md ./
-RUN install -d -o 1654 -g 1654 /var/lib/garagemotor/keys
+RUN install -d -m 0700 -o 1654 -g 1654 /var/lib/garagemotor/keys /var/lib/garagemotor/files
 USER 1654:1654
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "GarageMotor.Api.dll"]

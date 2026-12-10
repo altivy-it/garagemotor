@@ -39,6 +39,15 @@ NuGet é limitado a `https://api.nuget.org/v3/index.json` por `backend/NuGet.Con
 
 Este repositório não mantém SBOMs como requisito geral de uso local ou self-hosted. O inventário `deploy/images.lock.json` conserva tags, origem, licença declarada, notices disponíveis e digests por plataforma para reprodutibilidade; ele não representa uma auditoria completa das camadas da imagem.
 
+**Runner derivado `playwright-nss-runner`** (decisão do owner em 2026-12-10, T078):
+- Construído localmente por `validate-feature.ps1` a partir de `deploy/Dockerfile.playwright-nss`, sobre o `playwright-test-runner` travado por digest.
+- Acrescenta `libnss3-tools` 2:3.98-1ubuntu0.3 (MPL-2.0, pacote Ubuntu noble) em linux/amd64 e linux/arm64, obtido do repositório Ubuntu assinado (archive e ports). O SHA-256 do `.deb` está travado no lock e a versão precisa ser igual à do `libnss3` da base; qualquer divergência falha o build.
+- Uso: só o `certutil`, para o Chromium confiar na CA do gateway na auditoria de acessibilidade. É ferramenta de teste em camada local (constituição 2.0.0, princípio III); não entra no app, no pacote nem nas imagens de produção, e a imagem não é publicada nem redistribuída.
+- Revisão de versão em 2026-12-10:
+  - é a última versão em noble-updates e noble-security nas duas plataformas e igual ao `libnss3` das duas bases travadas;
+  - o OSV (Ubuntu 24.04 LTS e Pro, pacote-fonte `nss`) não lista vulnerabilidade aberta nela, crítica ou não; a versão anterior 2:3.98-1build1 retorna 5, o que confirma a consulta.
+- linux/arm64: hash travado a partir do `.deb` baixado com assinatura verificada e conferido contra o índice; o build arm64 não foi executado neste host, que não tem emulação. A primeira execução num host arm64 valida o hash e a versão da base.
+
 A ausência de SBOM versionado não remove avisos nem obrigações de licenças de terceiros. Antes de publicar ou redistribuir uma imagem, devem ser verificadas as licenças aplicáveis e preservados os avisos exigidos. Uma SBOM pode ser gerada fora do repositório quando necessária a uma operação ou distribuição específica.
 
 ## Resultado da resolução isolada de T005 — 2026-11-09

@@ -36,37 +36,14 @@ public static class SecurityConfiguration
             }
         });
 
-        var keysPath = configuration["Security:DataProtection:KeysPath"];
-        if (!string.IsNullOrWhiteSpace(keysPath))
-        {
-            var normalizedPath = Path.GetFullPath(keysPath);
-            if (!string.Equals(normalizedPath, "/var/lib/garagemotor/keys", StringComparison.Ordinal))
-            {
-                throw new InvalidOperationException("Data protection path is outside the approved private volume.");
-            }
-
-            var certificateValue = configuration["Security:DataProtection:CertificateBase64"];
-            var certificatePassword = configuration["Security:DataProtection:CertificatePassword"];
-            if (string.IsNullOrWhiteSpace(certificateValue) || string.IsNullOrWhiteSpace(certificatePassword))
-            {
-                throw new InvalidOperationException("Data protection certificate must be configured externally.");
-            }
-
-            var certificate = X509CertificateLoader.LoadPkcs12(
-                Convert.FromBase64String(certificateValue), certificatePassword, X509KeyStorageFlags.EphemeralKeySet);
-            services.AddSingleton(certificate);
-            services.AddDataProtection()
-                .SetApplicationName("GarageMotor")
-                .PersistKeysToFileSystem(new DirectoryInfo(normalizedPath))
-                .ProtectKeysWithCertificate(certificate);
-        }
+        services.AddGarageMotorDataProtection(configuration);
 
         services.AddAntiforgery(options =>
         {
             options.HeaderName = "X-CSRF-Token";
             options.Cookie.Name = "__Host-gm-antiforgery";
             options.Cookie.Path = "/";
-            options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+            options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = SameSiteMode.Strict;
         });
@@ -78,11 +55,49 @@ public static class SecurityConfiguration
                 policy.WithOrigins(origins)
                     .WithMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                     .WithHeaders("Content-Type", "Authorization", "If-Match", "Idempotency-Key", "X-CSRF-Token")
+                    .WithExposedHeaders("ETag", "Retry-After", "Location")
                     .AllowCredentials();
             }
         }));
 
         return services;
+    }
+
+    /// <summary>
+    /// Data Protection do produto: chaves no volume privado aprovado, protegidas pelo certificado externo, sem fallback.
+    /// Usado pela API e pelas ferramentas operacionais (artefato da autoridade de exclusões), com o mesmo nome de aplicação.
+    /// </summary>
+    public static IDataProtectionBuilder AddGarageMotorDataProtection(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        // Sem volume privado e certificado externo não há fallback: o armazenamento padrão do framework não é cifrado.
+        var keysPath = configuration["Security:DataProtection:KeysPath"];
+        if (string.IsNullOrWhiteSpace(keysPath))
+        {
+            throw new InvalidOperationException("Data protection keys must use the approved private volume.");
+        }
+
+        var normalizedPath = Path.GetFullPath(keysPath);
+        if (!string.Equals(normalizedPath, "/var/lib/garagemotor/keys", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Data protection path is outside the approved private volume.");
+        }
+
+        var certificateValue = configuration["Security:DataProtection:CertificateBase64"];
+        var certificatePassword = configuration["Security:DataProtection:CertificatePassword"];
+        if (string.IsNullOrWhiteSpace(certificateValue) || string.IsNullOrWhiteSpace(certificatePassword))
+        {
+            throw new InvalidOperationException("Data protection certificate must be configured externally.");
+        }
+
+        var certificate = X509CertificateLoader.LoadPkcs12(
+            Convert.FromBase64String(certificateValue), certificatePassword, X509KeyStorageFlags.EphemeralKeySet);
+        services.AddSingleton(certificate);
+        return services.AddDataProtection()
+            .SetApplicationName("GarageMotor")
+            .PersistKeysToFileSystem(new DirectoryInfo(normalizedPath))
+            .ProtectKeysWithCertificate(certificate);
     }
 
     public static IApplicationBuilder UseGarageMotorSecurity(this IApplicationBuilder application)

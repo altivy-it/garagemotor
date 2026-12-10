@@ -112,6 +112,10 @@
   background: transparent;
   color: var(--gm-forest);
 }
+/* Texto sem fundo próprio fica sobre superfícies atenuadas: o tom forte mantém 4.5:1 nos dois temas. */
+.gm-button--text {
+  color: var(--gm-forest-dark);
+}
 .gm-button--danger {
   background: var(--gm-error);
   color: var(--gm-surface);

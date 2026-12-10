@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const https = require('node:https');
 const { isIP, createServer, connect } = require('node:net');
 
 const caPath = '/trust/rootCA.pem';
@@ -28,7 +29,40 @@ const bridge = createServer((client) => {
   upstream.on('error', () => client.destroy());
   client.pipe(upstream).pipe(client);
 });
-bridge.listen(7443, '0.0.0.0', () => {
+// A stack acabou de subir quando o perfil chama o runner: espera a página e a API responderem pelo gateway (TLS
+// validado pela CA montada) antes de abrir o navegador, para o primeiro teste não correr contra o aquecimento.
+function probe(pathname) {
+  return new Promise((resolve) => {
+    const request = https.get(
+      { host: '127.0.0.1', port: 7443, path: pathname, ca: fs.readFileSync(caPath), servername: 'localhost', timeout: 5000 },
+      (response) => {
+        response.resume();
+        resolve(response.statusCode === 200);
+      },
+    );
+    request.on('timeout', () => request.destroy());
+    request.on('error', () => resolve(false));
+  });
+}
+
+async function waitForStack() {
+  const deadline = Date.now() + 90_000;
+  while (Date.now() < deadline) {
+    if ((await probe('/garagemotor/')) && (await probe('/garagemotor/api/v1/instance'))) return;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  throw new Error('GarageMotor did not become ready through the shared gateway within 90 seconds.');
+}
+
+bridge.listen(7443, '0.0.0.0', async () => {
+  try {
+    await waitForStack();
+  } catch (error) {
+    bridge.close();
+    fs.rmSync(runtime, { recursive: true, force: true });
+    console.error(error.message);
+    process.exit(1);
+  }
   const child = spawn(process.execPath, [cli, 'test', '--config', path.resolve(__dirname, '../shared.playwright.config.ts'), '--output', path.join(runtime, 'test-results'), ...process.argv.slice(2)], {
     cwd: path.resolve(__dirname, '..'),
     env: environment,

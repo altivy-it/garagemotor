@@ -1,0 +1,39 @@
+{
+  "scenario": "SC-005",
+  "description": "Dez usuários simultâneos pelo gateway HTTPS; 80% histórico (lista, página seguinte e busca full-text) e 20% totais.",
+  "seed": 20261209,
+  "users": 10,
+  "garagesPerUser": 2,
+  "vehiclesPerGarage": 3,
+  "expenses": 10000,
+  "months": 12,
+  "firstMonth": "2025-12-01",
+  "seedParallelism": 10,
+  "warmupSeconds": 120,
+  "measureSeconds": 600,
+  "thinkTimeMilliseconds": { "min": 100, "max": 400 },
+  "pageLimit": 50,
+  "mix": [
+    { "operation": "listExpenses", "weight": 30, "slice": "history" },
+    { "operation": "listExpensesFiltered", "weight": 15, "slice": "history" },
+    { "operation": "listExpensesNextPage", "weight": 15, "slice": "history" },
+    { "operation": "searchGarageRecords", "weight": 20, "slice": "history" },
+    { "operation": "getSummary", "weight": 20, "slice": "totals" }
+  ],
+  "searchTerms": ["óleo", "pedágio", "freios", "lavagem", "seguro"],
+  "descriptions": [
+    "Troca de óleo e filtro",
+    "Pedágio da rodovia",
+    "Estacionamento do centro",
+    "Lavagem completa",
+    "Revisão de freios",
+    "Alinhamento e balanceamento",
+    "Seguro anual parcela",
+    "Licenciamento e taxas",
+    "Calibragem e ar condicionado",
+    "Troca de pneus dianteiros"
+  ],
+  "amountMinor": { "min": 1000, "max": 250000 },
+  "p95LimitMilliseconds": 2000,
+  "matrix": { "vcpu": 4, "memoryGiB": 8, "storage": "SSD" }
+}

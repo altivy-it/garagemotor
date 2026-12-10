@@ -1,0 +1,21 @@
+# Runner Playwright derivado, somente local e para testes: acrescenta o certutil (libnss3-tools) ao runner fixado para o
+# Chromium confiar na CA pública do gateway pelo banco NSS do container efêmero, sem bypass de certificado. A base vem do
+# lock por digest; o pacote é obtido do repositório Ubuntu assinado (apt valida a assinatura do índice) na versão exata
+# do libnss3 já presente na base e conferido contra o SHA-256 travado. Não publicar nem redistribuir esta imagem.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+ARG NSS_TOOLS_VERSION
+ARG NSS_TOOLS_SHA256
+RUN test -n "${NSS_TOOLS_VERSION}" && test -n "${NSS_TOOLS_SHA256}" \
+    && test "$(dpkg-query -W -f='${Version}' libnss3)" = "${NSS_TOOLS_VERSION}" \
+    && mkdir -p /tmp/nss-sources /tmp/nss-deb \
+    && cp /etc/apt/sources.list.d/ubuntu.sources /tmp/nss-sources/ \
+    && apt-get -o Dir::Etc::SourceParts=/tmp/nss-sources update -qq \
+    && cd /tmp/nss-deb \
+    && apt-get -o Dir::Etc::SourceParts=/tmp/nss-sources download "libnss3-tools=${NSS_TOOLS_VERSION}" \
+    && echo "${NSS_TOOLS_SHA256}  $(ls libnss3-tools_*.deb)" | sha256sum -c --strict \
+    && dpkg -i libnss3-tools_*.deb \
+    && cd / && rm -rf /tmp/nss-sources /tmp/nss-deb /var/lib/apt/lists/* \
+    && command -v certutil >/dev/null
+LABEL org.opencontainers.image.title="garagemotor-playwright-nss-runner" \
+      org.opencontainers.image.description="Runner local de testes; não redistribuir"

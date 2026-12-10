@@ -88,7 +88,11 @@ foreach ($dockerfile in @("deploy/Dockerfile.api", "deploy/Dockerfile.web")) {
 $env:GARAGEMOTOR_PLATFORM = $platform
 $env:GARAGEMOTOR_GATEWAY_NETWORK = $GatewayNetwork
 $env:GARAGEMOTOR_DATABASE_NETWORK = $DatabaseNetwork
-$gatewayAddress = & $Engine inspect --format "{{(index .NetworkSettings.Networks `"$GatewayNetwork`").IPAddress}}" altivy-identity-gateway 2>$null
+$gatewayContainers = @(& $Engine ps --filter "label=com.docker.compose.project=altivy-identity" --filter "label=com.docker.compose.service=gateway" --format "{{.Names}}" 2>$null | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+if ($LASTEXITCODE -ne 0 -or $gatewayContainers.Count -ne 1) {
+    throw "Gateway compartilhado não pôde ser identificado; nenhum serviço iniciado."
+}
+$gatewayAddress = & $Engine inspect --format "{{(index .NetworkSettings.Networks `"$GatewayNetwork`").IPAddress}}" $gatewayContainers[0] 2>$null
 $parsedAddress = $null
 if ($LASTEXITCODE -ne 0 -or -not [System.Net.IPAddress]::TryParse("$gatewayAddress".Trim(), [ref]$parsedAddress)) {
     throw "Gateway compartilhado não pôde ser identificado; nenhum serviço iniciado."
