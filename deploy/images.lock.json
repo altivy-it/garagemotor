@@ -118,12 +118,19 @@
           "version": "2:3.98-1ubuntu0.3",
           "source": "Ubuntu 24.04 noble-updates/noble-security main, pool/main/n/nss/libnss3-tools_3.98-1ubuntu0.3_amd64.deb",
           "sha256": "0bb7919188cb21d3bfba5d45b5aa45848aa61b92ced34ff3f8ecda7b92d788c0"
+        },
+        "linux/arm64": {
+          "name": "libnss3-tools",
+          "version": "2:3.98-1ubuntu0.3",
+          "source": "Ubuntu 24.04 ports noble-updates/noble-security main, pool/main/n/nss/libnss3-tools_3.98-1ubuntu0.3_arm64.deb",
+          "sha256": "f6f1f244dcf90322f2c8733589c35ee0c66f647ea065b1ac9f5452afe110c4dd"
         }
       },
+      "versionReview": "2026-12-10: 2:3.98-1ubuntu0.3 é a última versão em noble-updates e noble-security nas duas plataformas e igual ao libnss3 das duas bases travadas. OSV (Ubuntu:24.04:LTS e Ubuntu:Pro:24.04:LTS, pacote-fonte nss) sem vulnerabilidade aberta nessa versão; a 2:3.98-1build1 retorna 5, confirmando a consulta.",
       "projectLicense": "MPL-2.0",
       "licenseSource": "/usr/share/doc/libnss3-tools/copyright no pacote Ubuntu nss 2:3.98-1ubuntu0.3",
       "termsAcceptanceRequired": false,
-      "licenseReview": "Ferramenta de teste em camada local da imagem (constituição 2.0.0, princípio III); não incorporada ao app nem aos artefatos; imagem não redistribuída. linux/arm64 pendente: versão e hash não verificados."
+      "licenseReview": "Ferramenta de teste em camada local da imagem (constituição 2.0.0, princípio III); não incorporada ao app nem aos artefatos; imagem não redistribuída. linux/arm64: versão da base e hash obtidos via apt com assinatura verificada; build arm64 não executado neste host (sem emulação)."
     }
   ]
 }

@@ -55,7 +55,7 @@ Ajuste no próprio teste: um "foco encoberto" no WebKit a 390 px era a medição
 
 ## Limites e gates humanos
 
-- **Chromium**: auditado pelo gateway desde 2026-12-10, no runner derivado. Só linux/amd64 tem o pacote travado; em linux/arm64 o perfil `web-e2e` fica bloqueado até a versão e o hash serem verificados.
+- **Chromium**: auditado pelo gateway desde 2026-12-10, no runner derivado. O pacote está travado para linux/amd64 e linux/arm64; a auditoria só foi executada em amd64.
 - **Contraste**: fundos com imagem ou gradiente e o tema escuro nas telas reais ficam para a revisão humana. O tema escuro é coberto só no design system isolado.
 - **Fora da automação**: leitor de tela (NVDA, VoiceOver, Orca), zoom de 200% e 400%, ordem de leitura, mensagens de status anunciadas, linguagem clara e ajuda contextual. Também os critérios 3.3.7/3.3.8 de autenticação acessível (sem teste cognitivo, colar senha permitido).
 - **Android**: pendente, junto com o restante da US6, US7 e US8 nativas.
