@@ -12,4 +12,7 @@
     <PackageReference Include="xunit.v3" />
     <ProjectReference Include="../GarageMotor.Api/GarageMotor.Api.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Update="Performance/history-workload.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
