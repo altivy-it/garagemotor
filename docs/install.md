@@ -117,6 +117,21 @@ pwsh -NoProfile -File tools/scripts/restore.ps1 -BackupPath <cópia> -Promote
 - Em seguida, reaplica as exclusões posteriores ao snapshot, invalida sessões e códigos e grava a autoridade e o catálogo vindos do artefato. Qualquer bloqueio remove o destino isolado.
 - O perfil `restore` (`tools/scripts/validate-feature.ps1 -Profile restore`) executa esses cenários num PostgreSQL efêmero (rede interna, dados em `tmpfs`, senhas geradas e descartadas), sem tocar o banco compartilhado.
 
+**Instalação própria e smoke das imagens (T077):**
+
+```bash
+pwsh -NoProfile -File tools/scripts/validate-feature.ps1 -Profile smoke   # ou tools/scripts/test-images.ps1 [-Baseline <commit>]
+```
+
+- A topologia de instalação própria tem uma única borda TLS ([`deploy/nginx.selfhosted.conf`](../deploy/nginx.selfhosted.conf), porta 8443), que serve a web de produção na raiz e a API em `/api/v1/`. API, web e PostgreSQL ficam numa rede interna, sem porta publicada. O certificado e a chave TLS são do operador, montados somente leitura em `/etc/garagemotor/tls`.
+- Na API, `Security__TrustedProxy` deve ser o IP fixo da borda e `Security__TrustedOrigins__0` a origem pública. Depois de trocar o container da API (upgrade ou rollback), rode `nginx -s reload` na borda para resolver o novo endereço.
+- A imagem de produção da web é construída para a raiz. A rota `/garagemotor/` do gateway compartilhado continua usando o perfil de desenvolvimento `shared`; publicar a imagem de produção sob um prefixo exige outro build e não foi qualificado.
+- O smoke constrói a API e a web atuais e a API da versão anterior (padrão `main`) a partir da fonte exata do commit. Tudo roda num ambiente descartável: PostgreSQL em tmpfs, CA e certificados efêmeros, rede interna e Playwright validando a cadeia TLS.
+- Ele confere o runtime: API como UID 1654 e web como UID 101, sem SDK, rootfs somente leitura, sem capabilities e com `no-new-privileges`.
+- Ele percorre os estágios `baseline` (API e schema anteriores), `expanded` (migrations atuais com a API anterior ainda ativa), `upgraded`, `rollback` (API anterior sobre o schema expandido) e `reupgraded`. Cada estágio confere que nada se perdeu e escreve dados novos.
+- Ao fim, remove containers, volumes, rede, imagens temporárias e segredos efêmeros.
+- Upgrade suportado: aplicar as migrations novas (expand-only) com a versão anterior no ar e depois trocar a imagem. O rollback é voltar a imagem anterior sem desfazer migrations; os dados criados por funções novas ficam no banco e voltam a aparecer no re-upgrade.
+
 **Pacote local:**
 
 ```bash

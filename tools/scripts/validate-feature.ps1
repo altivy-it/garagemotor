@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory = $false)]
     [string]$FeatureDirectory = "specs/001-garagem-pessoal",
     [Parameter(Mandatory = $true)]
-    [ValidateSet("quality", "unit", "integration", "web-e2e", "android", "load", "restore")]
+    [ValidateSet("quality", "unit", "integration", "web-e2e", "android", "load", "restore", "smoke")]
     [string]$Profile,
     [ValidateSet("podman")]
     [string]$Engine = "podman",
@@ -169,6 +169,7 @@ function Get-MissingProfileArtifacts {
         "android" { @("tools/scripts/test-android.ps1", "frontend/web/android") }
         "load" { @("deploy/Dockerfile.api", "tools/scripts/start-local.ps1", "backend/GarageMotor.Tests/Performance/history-workload.json") }
         "restore" { @("tools/scripts/restore.ps1", "tools/scripts/backup.ps1", "tools/scripts/test-restore.ps1", "backend/GarageMotor.Tests/Operations/BackupRestoreTests.cs", "backend/GarageMotor.Api/Migrations/001_identity_and_operations.sql") }
+        "smoke" { @("tools/scripts/test-images.ps1", "deploy/nginx.selfhosted.conf", "frontend/tests/smoke.spec.ts", "frontend/tests/integrated/run-image-smoke.cjs") }
     }
 
     $missing = @($requiredPaths | Where-Object { -not (Test-Path -LiteralPath (Join-Path $repositoryRoot $_)) })
@@ -199,6 +200,7 @@ function Get-RequiredImages {
         "android" { return @("playwright-test-runner") }
         "load" { return @("dotnet-sdk-lockfile-runner", "postgresql", "nginx") }
         "restore" { return @("dotnet-sdk-lockfile-runner", "postgresql") }
+        "smoke" { return @("dotnet-sdk-lockfile-runner", "dotnet-aspnet-runtime", "node-lockfile-runner", "nginx", "postgresql", "playwright-test-runner") }
     }
 }
 
@@ -356,6 +358,10 @@ try {
             "restore" {
                 Ensure-NuGetCache
                 Invoke-LocalScript -Path "tools/scripts/test-restore.ps1" -Arguments @("-Engine", $Engine)
+            }
+            "smoke" {
+                Invoke-ContainerCommand -Component "node-lockfile-runner" -WorkingDirectory "/workspace/frontend/web" -CommandArguments @("npm", "ci", "--ignore-scripts", "--no-audit", "--fund=false")
+                Invoke-LocalScript -Path "tools/scripts/test-images.ps1" -Arguments @("-Engine", $Engine)
             }
         }
     }
