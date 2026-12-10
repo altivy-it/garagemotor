@@ -39,6 +39,12 @@ NuGet é limitado a `https://api.nuget.org/v3/index.json` por `backend/NuGet.Con
 
 Este repositório não mantém SBOMs como requisito geral de uso local ou self-hosted. O inventário `deploy/images.lock.json` conserva tags, origem, licença declarada, notices disponíveis e digests por plataforma para reprodutibilidade; ele não representa uma auditoria completa das camadas da imagem.
 
+**Runner derivado `playwright-nss-runner`** (decisão do owner em 2026-12-10, T078):
+- Construído localmente por `validate-feature.ps1` a partir de `deploy/Dockerfile.playwright-nss`, sobre o `playwright-test-runner` travado por digest.
+- Acrescenta `libnss3-tools` 2:3.98-1ubuntu0.3 (MPL-2.0, pacote Ubuntu noble), obtido do repositório Ubuntu assinado. O SHA-256 do `.deb` está travado no lock e a versão precisa ser igual à do `libnss3` da base; qualquer divergência falha o build.
+- Uso: só o `certutil`, para o Chromium confiar na CA do gateway na auditoria de acessibilidade. É ferramenta de teste em camada local (constituição 2.0.0, princípio III); não entra no app, no pacote nem nas imagens de produção, e a imagem não é publicada nem redistribuída.
+- linux/arm64: não verificado; o perfil `web-e2e` fica bloqueado nessa plataforma.
+
 A ausência de SBOM versionado não remove avisos nem obrigações de licenças de terceiros. Antes de publicar ou redistribuir uma imagem, devem ser verificadas as licenças aplicáveis e preservados os avisos exigidos. Uma SBOM pode ser gerada fora do repositório quando necessária a uma operação ou distribuição específica.
 
 ## Resultado da resolução isolada de T005 — 2026-11-09

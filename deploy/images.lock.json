@@ -102,6 +102,28 @@
         "linux/amd64": "sha256:bc4fbb329a25287ed23e9216c97063646abdd1bf2da669a9895fa3e2078b2302",
         "linux/arm64": "sha256:ccf917390e8eea6cad2bb493313b9d8db2856ed41c24db0a6727eacc766fd273"
       }
+    },
+    {
+      "component": "playwright-nss-runner",
+      "image": "localhost/garagemotor/playwright-nss-runner",
+      "purpose": "Runner local da auditoria de acessibilidade em Chromium: certutil para confiar a CA do gateway no NSS do container efêmero, sem bypass TLS. Não publicar nem redistribuir.",
+      "build": {
+        "dockerfile": "deploy/Dockerfile.playwright-nss",
+        "baseComponent": "playwright-test-runner"
+      },
+      "decision": "Owner do GarageMotor, 2026-12-10: criar o runner derivado fixado com libnss3-tools para o Chromium (T078).",
+      "packagesByPlatform": {
+        "linux/amd64": {
+          "name": "libnss3-tools",
+          "version": "2:3.98-1ubuntu0.3",
+          "source": "Ubuntu 24.04 noble-updates/noble-security main, pool/main/n/nss/libnss3-tools_3.98-1ubuntu0.3_amd64.deb",
+          "sha256": "0bb7919188cb21d3bfba5d45b5aa45848aa61b92ced34ff3f8ecda7b92d788c0"
+        }
+      },
+      "projectLicense": "MPL-2.0",
+      "licenseSource": "/usr/share/doc/libnss3-tools/copyright no pacote Ubuntu nss 2:3.98-1ubuntu0.3",
+      "termsAcceptanceRequired": false,
+      "licenseReview": "Ferramenta de teste em camada local da imagem (constituição 2.0.0, princípio III); não incorporada ao app nem aos artefatos; imagem não redistribuída. linux/arm64 pendente: versão e hash não verificados."
     }
   ]
 }

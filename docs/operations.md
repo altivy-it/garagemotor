@@ -66,5 +66,5 @@ Escalonamento: administrador self-hosted ou suporte contratado, com dados mínim
 - `restore.ps1 -Promote` e a rotação do certificado do Data Protection não foram ensaiados.
 - A pausa de escrita assume uma única instância da API.
 - A web de produção é servida na raiz; o prefixo `/garagemotor/` segue no perfil de desenvolvimento.
-- A auditoria de acessibilidade não cobre Chromium pelo gateway.
+- O runner da auditoria em Chromium (`playwright-nss-runner`) só tem pacote travado para linux/amd64.
 - Revisões humanas de segurança e WCAG pendentes.

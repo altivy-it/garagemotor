@@ -1,7 +1,7 @@
 /**
- * Auditoria de acessibilidade (T078) pelo gateway compartilhado em Firefox e WebKit. A CA pública é confiada por policy
- * (Firefox) ou pelo repositório do container efêmero (WebKit), sem bypass de certificado. Chromium fica fora: no runner
- * fixado não há forma de instalar a CA no NSS sem bypass (sem certutil e sem efeito da policy CACertificates).
+ * Auditoria de acessibilidade (T078) pelo gateway compartilhado em Firefox, WebKit e Chromium. A CA pública é confiada por
+ * policy (Firefox), pelo repositório do container efêmero (WebKit) ou pelo banco NSS criado com certutil no runner
+ * derivado (Chromium), sem bypass de certificado.
  */
 const use = {
   baseURL: 'https://localhost:7443/garagemotor/',
@@ -25,6 +25,7 @@ const config = {
   projects: [
     { name: 'firefox', use: { ...use, browserName: 'firefox' } },
     { name: 'webkit', use: { ...use, browserName: 'webkit' } },
+    { name: 'chromium', use: { ...use, browserName: 'chromium' } },
   ],
 };
 

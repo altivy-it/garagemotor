@@ -36,6 +36,9 @@ function Get-ImageReference {
     if ($null -eq $entry) {
         throw "Image component is missing from deploy/images.lock.json: $Component"
     }
+    if ($null -ne $entry.build) {
+        return Build-DerivedImage -Entry $entry
+    }
 
     $digestProperty = $entry.digestsByPlatform.PSObject.Properties[$containerPlatform]
     if ($null -eq $digestProperty) {
@@ -51,6 +54,35 @@ function Get-ImageReference {
     }
 
     return "$image@$($digestProperty.Value)"
+}
+
+$derivedImages = @{}
+
+function Build-DerivedImage {
+    param($Entry)
+
+    # Imagem derivada local: base travada por digest e pacote travado por versão e SHA-256; o Dockerfile recusa o build
+    # se o hash ou a versão do libnss3 da base divergirem. A tag é local e a imagem nunca é publicada.
+    if ($derivedImages.ContainsKey($Entry.component)) {
+        return $derivedImages[$Entry.component]
+    }
+    $package = $Entry.packagesByPlatform.PSObject.Properties[$containerPlatform].Value
+    $base = Get-ImageReference -Component $Entry.build.baseComponent
+    $tag = "$($Entry.image):$(($package.version -replace '[^A-Za-z0-9_.-]', '_'))-$($package.sha256.Substring(0, 12))"
+    $buildArguments = @(
+        "build", "--pull=missing", "--platform", $containerPlatform,
+        "-f", (Join-Path $repositoryRoot $Entry.build.dockerfile),
+        "--build-arg", "BASE_IMAGE=$base",
+        "--build-arg", "NSS_TOOLS_VERSION=$($package.version)",
+        "--build-arg", "NSS_TOOLS_SHA256=$($package.sha256)",
+        "-t", $tag, (Join-Path $repositoryRoot "deploy")
+    )
+    & $Engine @buildArguments *> $null
+    if ($LASTEXITCODE -ne 0) {
+        throw "Derived test image build failed; the locked base digest, package version or SHA-256 did not match."
+    }
+    $derivedImages[$Entry.component] = $tag
+    return $tag
 }
 
 function Invoke-ContainerCommand {
@@ -165,7 +197,7 @@ function Get-MissingProfileArtifacts {
         "quality" { @("frontend/web/src/main.ts", "frontend/web/src/index.html") }
         "unit" { @("backend/GarageMotor.Tests/GarageMotor.Tests.csproj") }
         "integration" { @("deploy/Dockerfile.api", "tools/scripts/start-local.ps1", "backend/GarageMotor.Tests/Fixtures/RealEnvironment.cs") }
-        "web-e2e" { @("deploy/Dockerfile.api", "deploy/Dockerfile.web", "tools/scripts/start-local.ps1", "frontend/tests/shared.playwright.config.ts", "frontend/tests/integrated/run-shared-tests.cjs", "frontend/tests/integrated/auth-session.spec.ts", "frontend/tests/integrated/run-accessibility-tests.cjs", "frontend/tests/accessibility.spec.ts") }
+        "web-e2e" { @("deploy/Dockerfile.api", "deploy/Dockerfile.web", "tools/scripts/start-local.ps1", "frontend/tests/shared.playwright.config.ts", "frontend/tests/integrated/run-shared-tests.cjs", "frontend/tests/integrated/auth-session.spec.ts", "frontend/tests/integrated/run-accessibility-tests.cjs", "frontend/tests/accessibility.spec.ts", "deploy/Dockerfile.playwright-nss") }
         "android" { @("tools/scripts/test-android.ps1", "frontend/web/android") }
         "load" { @("deploy/Dockerfile.api", "tools/scripts/start-local.ps1", "backend/GarageMotor.Tests/Performance/history-workload.json") }
         "restore" { @("tools/scripts/restore.ps1", "tools/scripts/backup.ps1", "tools/scripts/test-restore.ps1", "backend/GarageMotor.Tests/Operations/BackupRestoreTests.cs", "backend/GarageMotor.Api/Migrations/001_identity_and_operations.sql") }
@@ -196,7 +228,7 @@ function Get-RequiredImages {
         "quality" { return @("node-lockfile-runner", "dotnet-sdk-lockfile-runner") }
         "unit" { return @("dotnet-sdk-lockfile-runner") }
         "integration" { return @("dotnet-sdk-lockfile-runner", "postgresql", "nginx") }
-        "web-e2e" { return @("playwright-test-runner", "postgresql", "nginx") }
+        "web-e2e" { return @("playwright-test-runner", "playwright-nss-runner", "postgresql", "nginx") }
         "android" { return @("playwright-test-runner") }
         "load" { return @("dotnet-sdk-lockfile-runner", "postgresql", "nginx") }
         "restore" { return @("dotnet-sdk-lockfile-runner", "postgresql") }
@@ -285,7 +317,8 @@ try {
     $pendingImages = @()
     foreach ($component in $requiredImages) {
         $entry = $imageLock.images | Where-Object component -eq $component | Select-Object -First 1
-        if ($null -eq $entry -or $null -eq $entry.digestsByPlatform.PSObject.Properties[$containerPlatform]) {
+        $locked = if ($null -eq $entry) { $null } elseif ($null -ne $entry.build) { $entry.packagesByPlatform.PSObject.Properties[$containerPlatform] } else { $entry.digestsByPlatform.PSObject.Properties[$containerPlatform] }
+        if ($null -eq $locked) {
             $pendingImages += $component
         }
     }
@@ -352,7 +385,7 @@ try {
             "web-e2e" {
                 Invoke-ContainerCommand -Component "node-lockfile-runner" -WorkingDirectory "/workspace/frontend/web" -CommandArguments @("npm", "ci", "--ignore-scripts", "--no-audit", "--fund=false")
                 Invoke-ContainerCommand -Component "playwright-test-runner" -WorkingDirectory "/workspace/frontend/tests" -CommandArguments @("node", "integrated/run-shared-tests.cjs") -Network "identity-global" -SharedGateway
-                Invoke-ContainerCommand -Component "playwright-test-runner" -WorkingDirectory "/workspace/frontend/tests" -CommandArguments @("node", "integrated/run-accessibility-tests.cjs") -Network "identity-global" -SharedGateway
+                Invoke-ContainerCommand -Component "playwright-nss-runner" -WorkingDirectory "/workspace/frontend/tests" -CommandArguments @("node", "integrated/run-accessibility-tests.cjs") -Network "identity-global" -SharedGateway
             }
             "android" { Invoke-LocalScript -Path "tools/scripts/test-android.ps1" -Arguments @("-Engine", $Engine) }
             "load" { Invoke-ContainerCommand -Component "dotnet-sdk-lockfile-runner" -WorkingDirectory "/workspace" -CommandArguments @("dotnet", "test", "backend/GarageMotor.Tests/GarageMotor.Tests.csproj", "--filter-trait", "Category=Load", "--property:RestoreLockedMode=true") -Network @("identity-client", "identity-global") -UseSecretFile -NuGetCache -SharedGateway }

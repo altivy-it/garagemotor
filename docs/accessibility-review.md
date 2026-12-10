@@ -1,7 +1,7 @@
 # Revisão de Acessibilidade do GarageMotor
 
 **Tarefa**: T078 ([tasks](../specs/001-garagem-pessoal/tasks.md)), FR-026 e SC-007.
-**Data**: 2026-12-09
+**Data**: 2026-12-09; Chromium em 2026-12-10
 **Origem**: IA assistida. **Revisão humana WCAG 2.2 AA**: pendente.
 
 Este registro não declara conformidade WCAG nem certificação. O Playwright verifica só um subconjunto objetivo e automatizável. Pelo [plano](../specs/001-garagem-pessoal/plan.md), axe-core não é usado. As contas e os dados foram criados pelos próprios testes (`example.invalid`), e o registro não contém e-mails, senhas nem tokens.
@@ -9,8 +9,9 @@ Este registro não declara conformidade WCAG nem certificação. O Playwright ve
 ## Como foi executado
 
 - Spec: [`frontend/tests/accessibility.spec.ts`](../frontend/tests/accessibility.spec.ts), chamado pelo perfil `web-e2e` (`integrated/run-accessibility-tests.cjs`), pelo gateway HTTPS compartilhado com TLS validado.
-- A CA é confiada por policy no Firefox e pelo repositório de certificados do container efêmero no WebKit. Não há bypass.
-- Motores: Firefox e WebKit. Viewports: 1280x800 e 390x844.
+- A CA é confiada por policy no Firefox, pelo repositório de certificados do container efêmero no WebKit e por um banco NSS novo, criado com `certutil` e confiável só para TLS (`C,,`), no Chromium. Não há bypass.
+- O Chromium roda no runner derivado `playwright-nss-runner` (`deploy/Dockerfile.playwright-nss`): a base é o runner Playwright travado por digest, mais `libnss3-tools` 2:3.98-1ubuntu0.3 com SHA-256 travado no lock. A imagem é local e não é redistribuída. Decisão do owner em 2026-12-10.
+- Motores: Firefox, WebKit e Chromium. Viewports: 1280x800 e 390x844.
 - Telas:
   - entrada (com movimento reduzido) e entrada com erro de login;
   - garagens, garagem, despesas, abastecimentos, recargas, manutenção, membros, dados e conta;
@@ -41,6 +42,8 @@ A suíte isolada do design system (`frontend/tests/design-system/accessibility.s
 |---|---|
 | Primeira rodada após corrigir os seletores do próprio teste | 4 achados reais em Firefox e WebKit, nos dois viewports |
 | Após as correções | 4/4 (Firefox e WebKit, 1280 e 390), nenhum achado |
+| Com Chromium (2026-12-10) | 6/6 (Firefox, WebKit e Chromium, 1280 e 390), nenhum achado novo |
+| Mutação: CA importada sem confiança (`,,`) no Chromium | 2/2 falharam com `ERR_CERT_AUTHORITY_INVALID`: a confiança vem do NSS, não de bypass |
 | Perfil `web-e2e` completo (suíte compartilhada mais auditoria) | passed |
 
 Achados corrigidos:
@@ -52,9 +55,7 @@ Ajuste no próprio teste: um "foco encoberto" no WebKit a 390 px era a medição
 
 ## Limites e gates humanos
 
-- **Chromium não foi auditado pelo gateway.** O runner fixado não tem `certutil`. A policy `CACertificates` não teve efeito e copiar o NSS do Firefox também não funcionou. A alternativa seria um bypass de certificado (por exemplo, `--ignore-certificate-errors-spki-list`), proibido neste projeto. A suíte isolada continua usando Chromium sem TLS. Para fechar a matriz, é preciso decidir entre:
-  - uma imagem de runner derivada e fixada com `libnss3-tools`;
-  - aceitar a exceção.
+- **Chromium**: auditado pelo gateway desde 2026-12-10, no runner derivado. Só linux/amd64 tem o pacote travado; em linux/arm64 o perfil `web-e2e` fica bloqueado até a versão e o hash serem verificados.
 - **Contraste**: fundos com imagem ou gradiente e o tema escuro nas telas reais ficam para a revisão humana. O tema escuro é coberto só no design system isolado.
 - **Fora da automação**: leitor de tela (NVDA, VoiceOver, Orca), zoom de 200% e 400%, ordem de leitura, mensagens de status anunciadas, linguagem clara e ajuda contextual. Também os critérios 3.3.7/3.3.8 de autenticação acessível (sem teste cognitivo, colar senha permitido).
 - **Android**: pendente, junto com o restante da US6, US7 e US8 nativas.

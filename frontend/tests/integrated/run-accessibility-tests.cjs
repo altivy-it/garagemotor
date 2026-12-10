@@ -1,8 +1,9 @@
-// Runner da auditoria de acessibilidade (T078): mesmo transporte TLS intacto do runner compartilhado, em Firefox e WebKit.
+// Runner da auditoria de acessibilidade (T078): mesmo transporte TLS intacto do runner compartilhado, em Firefox, WebKit
+// e Chromium. Roda no runner derivado com certutil (deploy/Dockerfile.playwright-nss).
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
 const https = require('node:https');
 const { isIP, createServer, connect } = require('node:net');
 
@@ -27,6 +28,14 @@ fs.writeFileSync(
 // WebKit: CA anexada ao repositório do sistema deste container efêmero (root), descartado ao fim. Não é bypass.
 const pem = fs.readFileSync(caPath, 'utf8');
 fs.appendFileSync('/etc/ssl/certs/ca-certificates.crt', `\n${pem.trim()}\n`);
+// Chromium: CA confiada só para TLS (trust "C,,") num banco NSS novo do container efêmero, descartado ao fim. Não é bypass.
+const nssDb = path.join(os.homedir(), '.pki', 'nssdb');
+if (fs.existsSync(nssDb)) throw new Error('Chromium NSS database must start empty in the ephemeral runner.');
+fs.mkdirSync(nssDb, { recursive: true, mode: 0o700 });
+execFileSync('certutil', ['-N', '-d', `sql:${nssDb}`, '--empty-password'], { stdio: 'ignore' });
+execFileSync('certutil', ['-A', '-d', `sql:${nssDb}`, '-n', 'garagemotor-shared-gateway-ca', '-t', 'C,,', '-i', caPath], {
+  stdio: 'ignore',
+});
 const environment = {
   ...process.env,
   PLAYWRIGHT_FIREFOX_POLICIES_JSON: policies,

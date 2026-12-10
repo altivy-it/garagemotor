@@ -28,7 +28,7 @@ O [repositório público](https://github.com/altivy-it/garagemotor) e o [endere�
 |---|---|
 | Web (US1–US8 sem Android) | Implementada; perfis `quality`, `unit`, `integration`, `web-e2e`, `restore`, `smoke` e `load` aprovados ([verificação final](docs/verification/final.md)) |
 | Instalação própria | Imagens de produção com borda TLS única, upgrade e rollback expand-contract validados ([install](docs/install.md), [operação](docs/operations.md)) |
-| Navegadores | Firefox (suíte completa) e WebKit (auditoria de acessibilidade); Chromium só na suíte isolada |
+| Navegadores | Firefox (suíte completa); Firefox, WebKit e Chromium na auditoria de acessibilidade |
 | Android | Não implementado; perfil `android` bloqueado |
 | Revisões humanas | Segurança, WCAG 2.2 AA e promoção de restauração pendentes |
 
