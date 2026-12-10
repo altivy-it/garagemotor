@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using GarageMotor.Api.Documents;
 using Npgsql;
 
@@ -33,7 +34,7 @@ public static class SnapshotRestorer
     {
         ArgumentNullException.ThrowIfNull(authority);
         ArgumentNullException.ThrowIfNull(options);
-        var (manifest, _) = await BackupFormat.VerifyAsync(snapshotDirectory, cancellationToken);
+        var (manifest, manifestSha256) = await BackupFormat.VerifyAsync(snapshotDirectory, cancellationToken);
         if (authority.SourceInstanceId != manifest.SourceInstanceId)
         {
             throw new BackupException("authority-provenance");
@@ -61,6 +62,25 @@ public static class SnapshotRestorer
         if (options.CurrentSourceSequence is { } current && current != authority.Sequence)
         {
             throw new BackupException("authority-advanced");
+        }
+
+        // A própria cópia precisa constar do catálogo com o mesmo manifesto: cópia fora do inventário não tem prazo
+        // confirmado. Retirada, vencida ou além do prazo efetivo não volta, mesmo que alguém tenha guardado os arquivos.
+        var entry = authority.Catalog.FirstOrDefault(copy => copy.BackupId == manifest.BackupId);
+        if (entry is null || !CryptographicOperations.FixedTimeEquals(entry.ManifestSha256, manifestSha256))
+        {
+            throw new BackupException("snapshot-uncatalogued");
+        }
+
+        if (entry.State != "ready" || entry.EffectiveDeadlineUtc <= authority.ReadUtc)
+        {
+            throw new BackupException("snapshot-withdrawn");
+        }
+
+        // Toda cópia além do prazo efetivo precisa ter a remoção confirmada antes de qualquer restauração.
+        if (authority.Catalog.Any(copy => copy.State != "deleted" && copy.EffectiveDeadlineUtc <= authority.ReadUtc))
+        {
+            throw new BackupException("catalog-overdue");
         }
 
         return (manifest, authority);

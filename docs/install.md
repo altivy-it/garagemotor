@@ -109,8 +109,11 @@ pwsh -NoProfile -File tools/scripts/restore.ps1 -BackupPath <cópia> -Promote
 - A restauração nunca escreve sobre a origem. Antes de qualquer escrita no destino, ela confere:
   - a cópia (manifesto e checksums, sem arquivos extras);
   - o estado atual das exclusões, que fica fora do dump. Ele precisa ser autenticado pelo Data Protection da instância, ser da mesma origem, cobrir desde antes do snapshot, estar atualizado e ter a mesma sequência da origem quando ela está disponível;
+  - a própria cópia no catálogo do estado de exclusões, com o mesmo manifesto, ainda disponível e dentro do prazo efetivo (`snapshot-uncatalogued` ou `snapshot-withdrawn`). Uma cópia retirada pelo pruner não volta, mesmo que alguém tenha guardado os arquivos;
+  - que toda cópia além do prazo efetivo tenha remoção confirmada (`catalog-overdue`). Rode `backup.ps1 -PruneOnly` e capture o estado de novo;
   - o destino vazio;
   - o schema.
+- O pedido de exclusão é imutável no banco (migration 010): garagem, data e prazo não mudam, a conclusão não é desfeita e o registro não é apagado, nem pela role de migrations.
 - Em seguida, reaplica as exclusões posteriores ao snapshot, invalida sessões e códigos e grava a autoridade e o catálogo vindos do artefato. Qualquer bloqueio remove o destino isolado.
 - O perfil `restore` (`tools/scripts/validate-feature.ps1 -Profile restore`) executa esses cenários num PostgreSQL efêmero (rede interna, dados em `tmpfs`, senhas geradas e descartadas), sem tocar o banco compartilhado.
 
