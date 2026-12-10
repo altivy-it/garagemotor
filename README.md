@@ -22,4 +22,16 @@ Spec Kit é o processo obrigatório: especificação, plano, tarefas, análise, 
 
 O [repositório público](https://github.com/altivy-it/garagemotor) e o [endereço reservado para o portal](https://altivy.it/produtos/garagemotor/) não indicam disponibilidade de uma release ou publicação do portal.
 
+## Estado e matriz validada (2026-12-09)
+
+| Área | Estado |
+|---|---|
+| Web (US1–US8 sem Android) | Implementada; perfis `quality`, `unit`, `integration`, `web-e2e`, `restore`, `smoke` e `load` aprovados ([verificação final](docs/verification/final.md)) |
+| Instalação própria | Imagens de produção com borda TLS única, upgrade e rollback expand-contract validados ([install](docs/install.md), [operação](docs/operations.md)) |
+| Navegadores | Firefox (suíte completa) e WebKit (auditoria de acessibilidade); Chromium só na suíte isolada |
+| Android | Não implementado; perfil `android` bloqueado |
+| Revisões humanas | Segurança, WCAG 2.2 AA e promoção de restauração pendentes |
+
+Não há publicação nem release, e nada foi aprovado para produção.
+
 **Origem**: IA assistida, baseada no escopo confirmado pelo humano. **Revisor humano**: CEO da Altivy e owner do GarageMotor. **Estado**: implementação autorizada e em andamento conforme Spec Kit; publicação não autorizada.
