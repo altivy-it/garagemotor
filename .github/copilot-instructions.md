@@ -57,6 +57,12 @@ ou da remediação autorizada de Bug Fixing; não cria processo independente.
 - Nunca crie arquivos `.env`, `.env.*`, `secrets.json`, cópias ou templates com valores reais dentro do repositório. Não use `dotnet user-secrets`; scripts, Compose, coleções HTTP, testes e documentação devem referenciar o arquivo externo ou variáveis de ambiente injetadas por processo seguro.
 - Não leia, exiba, registre, copie ou sobrescreva o conteúdo do arquivo externo durante validações. Antes de mover ou gravar secrets, falhe fechado se o destino já existir.
 - Não registre tokens, certificados privados, variáveis de ambiente, secrets ou logs integrais.
+- **Infraestrutura Azure (decisão do owner, 2026-12-11):**
+  - recurso exclusivo do GarageMotor (por exemplo, o Key Vault de release Android, a identidade federada do GitHub e o RBAC do job de assinatura) é criado por Terraform versionado neste repositório, em `deploy/azure/`;
+  - recurso compartilhado entre produtos da Altivy é criado por Terraform no repositório `architecture-knowledge-base`, nunca aqui;
+  - dado confidencial usado pelo Terraform (IDs sensíveis, `backend.hcl`, valores por ambiente, credenciais de bootstrap) fica em `~/.microsoft/usersecrets/<pasta>/`, e cada pasta e arquivo usado é documentado em `docs/operations.md` (seção "Infraestrutura Azure"), sem os valores;
+  - estado, planos e `*.tfvars` nunca entram no repositório; o `.terraform.lock.hcl` entra;
+  - o Terraform roda só em container fixado; apply, criação de recursos e qualquer acesso a segredos reais exigem pedido explícito do owner.
 - Dependências externas exigem licença permissiva, gratuita, versão fixada e manutenção verificada.
 - Nunca sugira, instale ou adicione biblioteca paga, proprietária, source-available, com licença comercial obrigatória, copyleft ou outra restrição incompatível com a política de dependências permissivas, gratuitas e verificadas do GarageMotor. O código próprio é AGPL-3.0-only; essa licença não aprova automaticamente dependências copyleft. Licença ausente, ambígua ou não verificada bloqueia a dependência.
 - O padrão arquitetural Mediator é permitido quando houver necessidade comprovada de desacoplar dispatch, handlers e pipelines. Nesses casos, use `Nuuvify.CommonPack.Mediator` com versão centralizada e licença da versão exata verificada; nunca use MediatR.

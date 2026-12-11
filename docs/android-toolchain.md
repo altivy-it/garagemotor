@@ -48,7 +48,7 @@ A chave de assinatura e suas senhas ficam sob guarda persistente do vault corpor
 
 - Play App Signing ligado: a chave que assina o app instalado é gerada e guardada pelo Google. A Altivy guarda só a chave de upload, que a Play permite trocar se vazar ou se perder.
 - Uma chave de upload por app, nunca compartilhada entre produtos.
-- Um Key Vault dedicado a release Android, separado dos cofres de runtime dos serviços, com RBAC de privilégio mínimo e auditoria.
+- Um Key Vault de release Android exclusivo do GarageMotor, separado dos cofres de runtime dos serviços, com RBAC de privilégio mínimo e auditoria. Como é exclusivo, entra por Terraform em `deploy/azure/` deste repositório ([ADR 2026-0002](adr/2026-0002-terraform-infra-azure.md)). Os outros apps da Altivy seguem o mesmo modelo, cada um com o próprio cofre no próprio repositório.
 - Job de assinatura no GitHub Actions com identidade federada (OIDC), environment protegido, revisão humana e bloqueio para PRs e forks não confiáveis. O material só existe no container durante o job e é descartado ao fim, inclusive em falha.
 - Cópia de segurança da chave de upload fora do Azure, com acesso restrito e sem integração com o CI.
 
