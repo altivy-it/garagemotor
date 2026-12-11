@@ -6,3 +6,6 @@ coverage/
 package-lock.json
 yarn.lock
 pnpm-lock.yaml
+# Gerados pelo cap sync a partir do build web (não versionados).
+android/app/src/main/assets/
+android/capacitor-cordova-android-plugins/

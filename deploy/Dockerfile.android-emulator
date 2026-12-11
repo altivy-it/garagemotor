@@ -1,0 +1,60 @@
+# Emulador Android para a matriz API 35/36 do GarageMotor: só teste, em container, com KVM.
+# Estende o toolchain (deploy/Dockerfile.android). Artefatos e termos em deploy/images.lock.json
+# (componente android-emulator) e docs/android-toolchain.md. Imagem local; não publicar.
+ARG BASE_IMAGE
+ARG TOOLCHAIN_IMAGE
+
+FROM ${BASE_IMAGE} AS fetch
+ARG PLATFORM_TOOLS_URL
+ARG PLATFORM_TOOLS_SHA1
+ARG PLATFORM_TOOLS_SHA256
+ARG EMULATOR_URL
+ARG EMULATOR_SHA1
+ARG EMULATOR_SHA256
+ARG SYSTEM_IMAGE_35_URL
+ARG SYSTEM_IMAGE_35_SHA1
+ARG SYSTEM_IMAGE_35_SHA256
+ARG SYSTEM_IMAGE_36_URL
+ARG SYSTEM_IMAGE_36_SHA1
+ARG SYSTEM_IMAGE_36_SHA256
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl unzip \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /fetch
+# SHA-1 publicado no catálogo oficial e SHA-256 travado no lock; cada arquivo é apagado logo
+# depois de extraído para conter o espaço do estágio.
+RUN set -eu \
+ && get() { curl -fsSL --proto '=https' --tlsv1.2 -o "$1" "$2" \
+      && echo "$3  $1" | sha1sum -c --strict && echo "$4  $1" | sha256sum -c --strict; } \
+ && mkdir -p /opt/android-sdk/system-images/android-35/google_apis /opt/android-sdk/system-images/android-36/google_apis /tmp/x \
+ && get pt.zip "$PLATFORM_TOOLS_URL" "$PLATFORM_TOOLS_SHA1" "$PLATFORM_TOOLS_SHA256" \
+ && unzip -q pt.zip -d /opt/android-sdk && rm pt.zip \
+ && get emu.zip "$EMULATOR_URL" "$EMULATOR_SHA1" "$EMULATOR_SHA256" \
+ && unzip -q emu.zip -d /opt/android-sdk && rm emu.zip \
+ && get s35.zip "$SYSTEM_IMAGE_35_URL" "$SYSTEM_IMAGE_35_SHA1" "$SYSTEM_IMAGE_35_SHA256" \
+ && unzip -q s35.zip -d /opt/android-sdk/system-images/android-35/google_apis && rm s35.zip \
+ && get s36.zip "$SYSTEM_IMAGE_36_URL" "$SYSTEM_IMAGE_36_SHA1" "$SYSTEM_IMAGE_36_SHA256" \
+ && unzip -q s36.zip -d /opt/android-sdk/system-images/android-36/google_apis && rm s36.zip \
+ && test -x /opt/android-sdk/platform-tools/adb \
+ && test -x /opt/android-sdk/emulator/emulator \
+ && test -f /opt/android-sdk/system-images/android-35/google_apis/x86_64/system.img \
+ && test -f /opt/android-sdk/system-images/android-36/google_apis/x86_64/system.img
+
+FROM ${TOOLCHAIN_IMAGE}
+ARG APT_SNAPSHOT
+# CAs do pacote ca-certificates do estágio de download (assinado pelo apt), para o apt alcançar o
+# snapshot por HTTPS.
+COPY --from=fetch /etc/ssl/certs /etc/ssl/certs
+# Bibliotecas de sistema do emulador headless, do snapshot datado do arquivo Ubuntu (versões
+# reproduzíveis). Nada disso entra no app.
+RUN apt-get update --snapshot "$APT_SNAPSHOT" \
+ && apt-get install -y --no-install-recommends --snapshot "$APT_SNAPSHOT" \
+      libpulse0 libnss3 libxcomposite1 libxcursor1 libxdamage1 libxi6 libxtst6 libxrandr2 libxkbfile1 \
+      libxkbcommon0 libx11-6 libx11-xcb1 libxext6 libxfixes3 libxcb1 libgl1 libegl1 libdrm2 libgbm1 \
+      libasound2t64 libdbus-1-3 libfontconfig1 libglib2.0-0t64 libbsd0 \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=fetch /opt/android-sdk/platform-tools /opt/android-sdk/platform-tools
+COPY --from=fetch /opt/android-sdk/emulator /opt/android-sdk/emulator
+COPY --from=fetch /opt/android-sdk/system-images /opt/android-sdk/system-images
+ENV PATH=/opt/android-sdk/platform-tools:/opt/android-sdk/emulator:${PATH}
+RUN adb version | grep -q 'Version 37.0.3' && emulator -version | grep -q 'version 37.3.10'

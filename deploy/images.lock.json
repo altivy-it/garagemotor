@@ -131,6 +131,107 @@
       "licenseSource": "/usr/share/doc/libnss3-tools/copyright no pacote Ubuntu nss 2:3.98-1ubuntu0.3",
       "termsAcceptanceRequired": false,
       "licenseReview": "Ferramenta de teste em camada local da imagem (constituição 2.0.0, princípio III); não incorporada ao app nem aos artefatos; imagem não redistribuída. linux/arm64: versão da base e hash obtidos via apt com assinatura verificada; build arm64 não executado neste host (sem emulação)."
+    },
+    {
+      "component": "android-base",
+      "image": "docker.io/library/ubuntu:24.04",
+      "tagMetadata": "https://hub.docker.com/v2/repositories/library/ubuntu/tags/24.04",
+      "purpose": "Base do toolchain Android (deploy/Dockerfile.android). Só build e teste em container.",
+      "projectLicense": "Vários (pacotes Ubuntu)",
+      "licenseSource": "/usr/share/doc/*/copyright na imagem",
+      "termsAcceptanceRequired": false,
+      "licenseReview": "Base local de ferramenta de build; imagem não redistribuída (constituição 2.0.0, princípio III).",
+      "digestsByPlatform": {
+        "linux/amd64": "sha256:b7521181b30c566b297c6b60a0a59124213353c05552c67c76285ffef2866486"
+      }
+    },
+    {
+      "component": "android-toolchain",
+      "image": "localhost/garagemotor/android-toolchain",
+      "purpose": "JDK, Gradle e Android SDK fixados para gerar e compilar o app Android em container (T065). Não publicar nem redistribuir.",
+      "build": {
+        "dockerfile": "deploy/Dockerfile.android",
+        "baseComponent": "android-base"
+      },
+      "decision": "Owner do GarageMotor: toolchain e termos aceitos em 2026-11-11 (docs/android-toolchain.md); T065 autorizada em 2026-12-11.",
+      "artifacts": {
+        "jdk": {
+          "version": "21.0.13+9",
+          "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13%2B9/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13_9.tar.gz",
+          "sha256": "d7f5d5cf865a2902b70ff549b97586a7d3f234e016f041ab447ea740c7d66d1c",
+          "license": "GPL-2.0-only WITH Classpath-exception-2.0"
+        },
+        "gradle": {
+          "version": "8.14.3",
+          "url": "https://downloads.gradle.org/distributions/gradle-8.14.3-bin.zip",
+          "sha256": "bd71102213493060956ec229d946beee57158dbd89d0e62b91bca0fa2c5f3531",
+          "license": "Apache-2.0"
+        },
+        "platform": {
+          "version": "platforms;android-36 r2",
+          "url": "https://dl.google.com/android/repository/platform-36_r02.zip",
+          "sha1": "2c1a80dd4d9f7d0e6dd336ec603d9b5c55a6f576",
+          "sha256": "37607369a28c5b640b3a7998868d45898ebcb777565a0e85f9acf36f29631d2e",
+          "license": "android-sdk-license (aceite humano 2026-11-11)"
+        },
+        "buildTools": {
+          "version": "build-tools;36.0.0",
+          "url": "https://dl.google.com/android/repository/build-tools_r36_linux.zip",
+          "sha1": "b0b6376977657e8ad9b969bacf4093601da2c6fb",
+          "sha256": "5d9ac77fb6ff43d9da518a337b4fcf8f9097113df531d99ccefe80ef7ce8250b",
+          "license": "android-sdk-license (aceite humano 2026-11-11)"
+        }
+      },
+      "versionReview": "2026-12-11: SHA-1 do SDK conferido contra o catálogo oficial repository2-1.xml; SHA-256 calculado localmente sobre os mesmos arquivos e travado aqui. JDK e Gradle conferidos contra o SHA-256 publicado pela origem.",
+      "projectLicense": "Vários (ver artifacts)",
+      "termsAcceptanceRequired": true,
+      "licenseReview": "Exceção constitucional de ferramentas Android (2026-11-08): só build e teste em container; nada disso entra no app."
+    },
+    {
+      "component": "android-emulator",
+      "image": "localhost/garagemotor/android-emulator",
+      "purpose": "Emulador Android headless (KVM) da matriz API 35/36 (T065/T061). Só teste em container; não publicar nem redistribuir.",
+      "build": {
+        "dockerfile": "deploy/Dockerfile.android-emulator",
+        "baseComponent": "android-base",
+        "toolchainComponent": "android-toolchain"
+      },
+      "decision": "Owner do GarageMotor, 2026-12-11: aceite dos termos do emulador (android-sdk-license) para os artefatos abaixo.",
+      "aptSnapshot": "20261210T000000Z",
+      "artifacts": {
+        "platformTools": {
+          "version": "platform-tools 37.0.3 (canal estável)",
+          "url": "https://dl.google.com/android/repository/platform-tools_r37.0.3-linux.zip",
+          "sha1": "e1579b288a7ae4e9bc28dedec6a154d78b3c04ed",
+          "sha256": "214548146cadb2ca3508143d8a1d4be4c59de5bb837253e3ede89ed74cf450d1",
+          "license": "android-sdk-license (aceite humano 2026-12-11)"
+        },
+        "emulator": {
+          "version": "emulator 37.3.10 (canal estável)",
+          "url": "https://dl.google.com/android/repository/emulator-linux_x64-16970787.zip",
+          "sha1": "5f7314368fc6c05c937f6991bb4106214dc389e7",
+          "sha256": "a4405349d8a9c52136ab7861e5331dc40e85574bd91cb8889a298a2ff4c52e26",
+          "license": "android-sdk-license (aceite humano 2026-12-11)"
+        },
+        "systemImage35": {
+          "version": "system-images;android-35;google_apis;x86_64 r9",
+          "url": "https://dl.google.com/android/repository/sys-img/google_apis/x86_64-35_r09.zip",
+          "sha1": "0103e6dab21290c4b9d16550a3ce99476f884eef",
+          "sha256": "c67b9ba0ff5bc0eb6d046871bfa228af14d4d47b02f0cdae94f048e511b7566e",
+          "license": "android-sdk-license (aceite humano 2026-12-11)"
+        },
+        "systemImage36": {
+          "version": "system-images;android-36;google_apis;x86_64 r7",
+          "url": "https://dl.google.com/android/repository/sys-img/google_apis/x86_64-36_r07.zip",
+          "sha1": "c6bf44bdcd885bb902b4ba752d111a073ad7a817",
+          "sha256": "b1bb0769d0bed7698e61f203d7dc9bf6e7c37cd01a39d0d8788a11186bc78160",
+          "license": "android-sdk-license (aceite humano 2026-12-11)"
+        }
+      },
+      "versionReview": "2026-12-11: versões do canal estável (channel-0) do catálogo oficial; as do canal preview (platform-tools 37.0.4, emulator 37.4.3) usam android-sdk-preview-license e ficaram fora. Não há imagem AOSP (default) para API 35/36; google_apis x86_64 é a estável disponível. SHA-1 conferido contra o catálogo e SHA-256 calculado localmente sobre o mesmo download.",
+      "projectLicense": "Vários (ver artifacts; bibliotecas Ubuntu do snapshot)",
+      "termsAcceptanceRequired": true,
+      "licenseReview": "Exceção constitucional de ferramentas Android: só teste em container; nada disso entra no app."
     }
   ]
 }
