@@ -1,8 +1,9 @@
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { ApiClient } from '../../core/api-client';
 import { ApiError } from '../../core/api-contract';
+import { InstanceTarget } from '../../core/instance';
 import { ActiveSession, SessionService } from '../../core/session';
 import { GmButton, GmField, GmStatus, GmTabs } from '../../design-system';
 
@@ -17,7 +18,7 @@ interface RecoveryBatch {
 @Component({
   selector: 'gm-auth',
   standalone: true,
-  imports: [FormsModule, GmButton, GmField, GmStatus, GmTabs],
+  imports: [FormsModule, RouterLink, GmButton, GmField, GmStatus, GmTabs],
   template: `
     <section class="auth-layout" aria-labelledby="page-title">
       <div class="auth-copy">
@@ -34,6 +35,12 @@ interface RecoveryBatch {
       </div>
 
       <section class="auth-panel" aria-labelledby="form-title">
+        @if (instance.native && instance.origin()) {
+          <p class="instance-line">
+            Instância <strong>{{ instance.host() }}</strong>
+            <a class="instance-switch" routerLink="/instancia">Trocar</a>
+          </p>
+        }
         @if (instanceError) {
           <div class="auth-feedback instance-check">
             <gm-status
@@ -295,6 +302,7 @@ export class AuthComponent implements OnInit {
     { id: 'register', label: 'Criar conta' },
   ];
   private readonly api = inject(ApiClient);
+  protected readonly instance = inject(InstanceTarget);
   private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly router = inject(Router);
 

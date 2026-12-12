@@ -1,0 +1,17 @@
+// Versões fixadas do app Android (T065). minSdk 35 por decisão do owner de 2026-11-11;
+// compile/target 36 e build-tools 36.0.0 conforme docs/android-toolchain.md.
+ext {
+    minSdkVersion = 35
+    compileSdkVersion = 36
+    targetSdkVersion = 36
+    buildToolsVersion = '36.0.0'
+    androidxActivityVersion = '1.11.0'
+    androidxAppCompatVersion = '1.7.1'
+    androidxCoordinatorLayoutVersion = '1.3.0'
+    androidxCoreVersion = '1.17.0'
+    androidxFragmentVersion = '1.8.9'
+    coreSplashScreenVersion = '1.2.0'
+    androidxWebkitVersion = '1.14.0'
+    cordovaAndroidVersion = '14.0.1'
+    // Testes instrumentados ficam com a T061 (junit:junit é EPL-1.0 e exige decisão própria).
+}

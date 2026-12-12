@@ -74,6 +74,40 @@ public sealed class SecurityTests
 
     [Fact]
     [Trait("Category", "Integration")]
+    public async Task AndroidAppOriginIsAllowedOnlyForCorsAndNotForCookieMutations()
+    {
+        using var account = await CreateWebAccountAsync();
+
+        // Preflight do SPA no app Android (https://localhost) para uma mutação por bearer.
+        using var appPreflight = new HttpRequestMessage(HttpMethod.Options, "api/v1/garages");
+        appPreflight.Headers.Add("Origin", SecurityConfiguration.AndroidAppOrigin);
+        appPreflight.Headers.Add("Access-Control-Request-Method", "POST");
+        appPreflight.Headers.Add("Access-Control-Request-Headers", "authorization,content-type,idempotency-key");
+        using var appPreflightResponse = await account.Client.SendAsync(appPreflight);
+        Assert.True(appPreflightResponse.Headers.TryGetValues("Access-Control-Allow-Origin", out var allowed));
+        Assert.Equal(SecurityConfiguration.AndroidAppOrigin, Assert.Single(allowed));
+
+        // Outra origem não recebe permissão de CORS.
+        using var foreignPreflight = new HttpRequestMessage(HttpMethod.Options, "api/v1/garages");
+        foreignPreflight.Headers.Add("Origin", "https://untrusted.invalid");
+        foreignPreflight.Headers.Add("Access-Control-Request-Method", "POST");
+        using var foreignPreflightResponse = await account.Client.SendAsync(foreignPreflight);
+        Assert.False(foreignPreflightResponse.Headers.Contains("Access-Control-Allow-Origin"));
+
+        // A origem do app não vale como origem confiável para mutação autenticada por cookie.
+        var csrfToken = await GetCsrfTokenAsync(account);
+        using var cookieMutation = CreateJsonRequest(
+            HttpMethod.Post,
+            "api/v1/recovery-codes",
+            new { currentPassword = InitialPassword });
+        cookieMutation.Headers.Add("Origin", SecurityConfiguration.AndroidAppOrigin);
+        cookieMutation.Headers.Add("X-CSRF-Token", csrfToken);
+        using var cookieMutationResponse = await account.Client.SendAsync(cookieMutation);
+        Assert.Equal(HttpStatusCode.Forbidden, cookieMutationResponse.StatusCode);
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
     public async Task OfflineRecoveryBatchContainsTenUniqueCodesAndStoresOnlyHashes()
     {
         using var account = await CreateWebAccountAsync();

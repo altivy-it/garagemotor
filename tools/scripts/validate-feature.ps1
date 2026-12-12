@@ -336,7 +336,7 @@ try {
     }
 
     $platform = $containerPlatform
-    $serviceProfile = $Profile -in @("integration", "web-e2e", "load")
+    $serviceProfile = $Profile -in @("integration", "web-e2e", "load", "android")
     if ($serviceProfile) {
         $approvedSecretPath = if ([OperatingSystem]::IsWindows()) {
             Join-Path $env:APPDATA "Microsoft/UserSecrets/GarageMotor/.env"
@@ -387,7 +387,13 @@ try {
                 Invoke-ContainerCommand -Component "playwright-test-runner" -WorkingDirectory "/workspace/frontend/tests" -CommandArguments @("node", "integrated/run-shared-tests.cjs") -Network "identity-global" -SharedGateway
                 Invoke-ContainerCommand -Component "playwright-nss-runner" -WorkingDirectory "/workspace/frontend/tests" -CommandArguments @("node", "integrated/run-accessibility-tests.cjs") -Network "identity-global" -SharedGateway
             }
-            "android" { Invoke-LocalScript -Path "tools/scripts/test-android.ps1" -Arguments @("-Engine", $Engine) }
+            "android" {
+                Invoke-ContainerCommand -Component "node-lockfile-runner" -WorkingDirectory "/workspace/frontend/web" -CommandArguments @("npm", "ci", "--ignore-scripts", "--no-audit", "--fund=false")
+                # Jornadas contra a stack compartilhada (APK debug com a CA do gateway) e depois a matriz de
+                # fumaça sem rede, que recompila o APK sem a CA de teste.
+                Invoke-LocalScript -Path "tools/scripts/test-android.ps1" -Arguments @("-Engine", $Engine, "-Journeys")
+                Invoke-LocalScript -Path "tools/scripts/test-android.ps1" -Arguments @("-Engine", $Engine)
+            }
             "load" { Invoke-ContainerCommand -Component "dotnet-sdk-lockfile-runner" -WorkingDirectory "/workspace" -CommandArguments @("dotnet", "test", "backend/GarageMotor.Tests/GarageMotor.Tests.csproj", "--filter-trait", "Category=Load", "--property:RestoreLockedMode=true") -Network @("identity-client", "identity-global") -UseSecretFile -NuGetCache -SharedGateway }
             "restore" {
                 Ensure-NuGetCache

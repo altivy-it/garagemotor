@@ -11,6 +11,9 @@ namespace GarageMotor.Api.Infrastructure;
 
 public static class SecurityConfiguration
 {
+    /// <summary>Origem do SPA dentro do app Android (Capacitor, androidScheme https).</summary>
+    public const string AndroidAppOrigin = "https://localhost";
+
     public static IServiceCollection AddGarageMotorSecurity(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -49,7 +52,16 @@ public static class SecurityConfiguration
         });
         services.AddCors(options => options.AddPolicy("GarageMotor", policy =>
         {
-            var origins = configuration.GetSection("Security:TrustedOrigins").Get<string[]>() ?? [];
+            // O app Android carrega o SPA em https://localhost (Capacitor) e chama a instância por bearer:
+            // essa origem entra só no CORS. A validação de origem das mutações por cookie (IsTrustedOrigin)
+            // continua restrita a Security:TrustedOrigins. Security:AppOrigins vazio desliga o app.
+            var appOrigins = configuration.GetSection("Security:AppOrigins").Exists()
+                ? configuration.GetSection("Security:AppOrigins").Get<string[]>() ?? []
+                : [AndroidAppOrigin];
+            var origins = (configuration.GetSection("Security:TrustedOrigins").Get<string[]>() ?? [])
+                .Concat(appOrigins.Where(origin => !string.IsNullOrWhiteSpace(origin)))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
             if (origins.Length > 0)
             {
                 policy.WithOrigins(origins)

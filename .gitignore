@@ -9,6 +9,7 @@
 **/dist/
 **/coverage/
 **/test-results/
+**/test-results-*/
 **/playwright-report/
 **/.angular/cache/
 

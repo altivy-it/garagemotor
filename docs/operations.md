@@ -59,6 +59,26 @@ Este guia descreve somente o que foi implementado e executado no recorte web/sel
 
 Escalonamento: administrador self-hosted ou suporte contratado, com dados mínimos (`traceId`, código do problema, horário e versão), sem credenciais, sem o arquivo de ambiente e sem logs integrais.
 
+## Infraestrutura Azure
+
+Regra do owner (2026-12-11):
+
+- recurso exclusivo do GarageMotor é criado por Terraform em `deploy/azure/` deste repositório;
+- recurso compartilhado entre produtos da Altivy é criado no repositório `architecture-knowledge-base`.
+
+O Terraform roda só em container fixado, conforme a [ADR 2026-0002](adr/2026-0002-terraform-infra-azure.md), aceita pelo owner em 2026-12-11. Ainda não há recurso Azure criado. O primeiro será o cofre de assinatura Android da T067 ([toolchain Android](android-toolchain.md)).
+
+### Onde ficam os segredos
+
+Nada desta tabela entra no repositório. Os arquivos ficam na máquina de quem opera, fora do Git, e esta tabela lista só caminho e propósito, nunca valores.
+
+| Pasta e arquivo | Conteúdo | Usado por |
+|---|---|---|
+| `~/.microsoft/usersecrets/GarageMotor/.env` | segredos de desenvolvimento local (banco, identidade, chaves de teste) | scripts de `tools/scripts/` e Compose local |
+| `~/.microsoft/usersecrets/GarageMotor/azure/` (a criar na T067) | `backend.hcl` do estado remoto e `*.tfvars` por ambiente | Terraform de `deploy/azure/` |
+
+Ao criar uma pasta ou arquivo novo de segredo, acrescente uma linha a esta tabela no mesmo PR. A chave de upload do app Android nunca fica em arquivo local: fica só no Azure Key Vault, e uma cópia de segurança fica fora do Azure, com o owner.
+
 ## Limites
 
 - Android não implementado (perfil `android` bloqueado).

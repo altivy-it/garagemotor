@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Política TLS do app (T065, FR-022): só HTTPS, cadeia validada contra as CAs do sistema, sem
+     exceção por domínio e sem bypass. CAs instaladas pela pessoa não são confiáveis no release;
+     a confiança numa CA privada de instalação própria é decisão pendente do owner. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <!-- Só em builds depuráveis (testes da T061): aceita também a CA de teste instalada no
+         emulador como CA de usuário. Nunca vale no release. -->
+    <debug-overrides>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </debug-overrides>
+</network-security-config>

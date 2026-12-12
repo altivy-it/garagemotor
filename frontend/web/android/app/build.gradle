@@ -1,0 +1,116 @@
+import groovy.json.JsonSlurper
+import groovy.xml.XmlSlurper
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.maven.MavenModule
+import org.gradle.maven.MavenPomArtifact
+
+apply plugin: 'com.android.application'
+
+// Versão do app = versão do pacote web (frontend/web/package.json), o mesmo build Angular.
+def webPackage = new JsonSlurper().parse(file('../../package.json'))
+def (major, minor, patch) = webPackage.version.tokenize('.').collect { it.toInteger() }
+
+android {
+    namespace = "it.altivy.garagemotor"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        // Identificador permanente, decisão do owner de 2026-11-11.
+        applicationId "it.altivy.garagemotor"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode major * 10000 + minor * 100 + patch
+        versionName webPackage.version
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    buildTypes {
+        release {
+            // Sem assinatura aqui: a chave de upload fica no cofre corporativo e só o job autorizado
+            // da T067 assina. O APK/AAB release deste build sai sem assinatura.
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+// Auditoria de licenças do que entra no app (constituição: bibliotecas do app só com licença
+// permissiva; a exceção Android não alcança o runtime). Falha fechada para licença ausente ou fora
+// da lista, seguindo o POM pai quando o módulo não declara licença.
+tasks.register('auditRuntimeLicenses') {
+    def report = layout.buildDirectory.file('reports/runtime-licenses.tsv')
+    // Capturados na configuração: Task.project na execução está obsoleto (falha no Gradle 10).
+    def dependencyHandler = project.dependencies
+    def configurationContainer = project.configurations
+    outputs.file(report)
+    outputs.upToDateWhen { false }
+    doLast {
+        def allowed = [
+            ~/(?i)^the apache (software )?license,? version 2\.0$/,
+            ~/(?i)^apache(-| license,? )2\.0$/,
+            ~/(?i)^apache license,? version 2\.0$/,
+            ~/(?i)^(the )?mit license$/,
+            ~/(?i)^mit$/,
+            ~/(?i)^(the )?(new )?bsd(-3-clause)? license$/,
+        ]
+        def pomOf = { String group, String name, String version ->
+            def result = dependencyHandler.createArtifactResolutionQuery()
+                .forModule(group, name, version)
+                .withArtifacts(MavenModule, MavenPomArtifact)
+                .execute()
+            def pom = result.resolvedComponents*.getArtifacts(MavenPomArtifact).flatten()
+                .find { it instanceof org.gradle.api.artifacts.result.ResolvedArtifactResult }
+            pom == null ? null : new XmlSlurper().parse(pom.file)
+        }
+        def licensesOf
+        licensesOf = { String group, String name, String version, int depth ->
+            def xml = pomOf(group, name, version)
+            if (xml == null) return []
+            def names = xml.licenses.license.collect { it.name.text().trim() }.findAll { it }
+            if (!names.isEmpty() || depth > 5 || xml.parent.isEmpty()) return names
+            def p = xml.parent
+            return licensesOf(p.groupId.text(), p.artifactId.text(), p.version.text(), depth + 1)
+        }
+        def ids = configurationContainer.getByName('releaseRuntimeClasspath').incoming.resolutionResult.allComponents
+            .collect { it.id }.findAll { it instanceof ModuleComponentIdentifier }
+            .sort { "${it.group}:${it.module}" }
+        def lines = []
+        def failures = []
+        ids.each { id ->
+            def names = licensesOf(id.group, id.module, id.version, 0)
+            def ok = !names.isEmpty() && names.every { n -> allowed.any { n ==~ it } }
+            lines << "${id.group}:${id.module}:${id.version}\t${names.join('; ') ?: '(sem licença)'}\t${ok ? 'ok' : 'BLOQUEADA'}"
+            if (!ok) failures << "${id.group}:${id.module}:${id.version} (${names.join('; ') ?: 'sem licença'})"
+        }
+        def out = report.get().asFile
+        out.parentFile.mkdirs()
+        out.text = lines.join('\n') + '\n'
+        logger.lifecycle("Licenças do runtime: ${ids.size()} módulos; relatório em ${out}")
+        if (!failures.isEmpty()) {
+            throw new GradleException("Dependências do app com licença não permissiva ou ausente:\n" + failures.join('\n'))
+        }
+    }
+}

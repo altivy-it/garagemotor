@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">GarageMotor</string>
+    <string name="title_activity_main">GarageMotor</string>
+    <string name="package_name">it.altivy.garagemotor</string>
+    <string name="custom_url_scheme">it.altivy.garagemotor</string>
+</resources>

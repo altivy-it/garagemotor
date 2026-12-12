@@ -1,0 +1,57 @@
+# Toolchain Android do GarageMotor: só build e teste, em container (constituição, exceção de
+# ferramentas Android de 2026-11-08). Versões, origens e hashes em deploy/images.lock.json e
+# docs/android-toolchain.md. Imagem local; não publicar nem redistribuir.
+ARG BASE_IMAGE
+
+FROM ${BASE_IMAGE} AS fetch
+ARG JDK_URL
+ARG JDK_SHA256
+ARG GRADLE_URL
+ARG GRADLE_SHA256
+ARG PLATFORM_URL
+ARG PLATFORM_SHA1
+ARG PLATFORM_SHA256
+ARG BUILD_TOOLS_URL
+ARG BUILD_TOOLS_SHA1
+ARG BUILD_TOOLS_SHA256
+# curl e unzip só neste estágio; a imagem final recebe apenas os artefatos conferidos.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl unzip \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /fetch
+# Hash publicado pela origem (SHA-256 do JDK e do Gradle; SHA-1 do catálogo do SDK) e, no SDK,
+# também o SHA-256 travado no lock. Qualquer divergência falha o build.
+RUN set -eu \
+ && curl -fsSL --proto '=https' --tlsv1.2 -o jdk.tar.gz "$JDK_URL" \
+ && echo "$JDK_SHA256  jdk.tar.gz" | sha256sum -c --strict \
+ && curl -fsSL --proto '=https' --tlsv1.2 -o gradle.zip "$GRADLE_URL" \
+ && echo "$GRADLE_SHA256  gradle.zip" | sha256sum -c --strict \
+ && curl -fsSL --proto '=https' --tlsv1.2 -o platform.zip "$PLATFORM_URL" \
+ && echo "$PLATFORM_SHA1  platform.zip" | sha1sum -c --strict \
+ && echo "$PLATFORM_SHA256  platform.zip" | sha256sum -c --strict \
+ && curl -fsSL --proto '=https' --tlsv1.2 -o build-tools.zip "$BUILD_TOOLS_URL" \
+ && echo "$BUILD_TOOLS_SHA1  build-tools.zip" | sha1sum -c --strict \
+ && echo "$BUILD_TOOLS_SHA256  build-tools.zip" | sha256sum -c --strict
+RUN set -eu \
+ && mkdir -p /opt/java /opt/android-sdk/platforms /opt/android-sdk/build-tools /tmp/x \
+ && tar -xzf jdk.tar.gz -C /opt/java --strip-components=1 \
+ && unzip -q gradle.zip -d /tmp/x/gradle && mv /tmp/x/gradle/gradle-* /opt/gradle \
+ && unzip -q platform.zip -d /tmp/x/platform && mv /tmp/x/platform/* /opt/android-sdk/platforms/android-36 \
+ && unzip -q build-tools.zip -d /tmp/x/bt && mv /tmp/x/bt/* /opt/android-sdk/build-tools/36.0.0 \
+ && test -f /opt/android-sdk/platforms/android-36/android.jar \
+ && test -x /opt/android-sdk/build-tools/36.0.0/aapt2 \
+ && test -x /opt/gradle/bin/gradle
+
+FROM ${BASE_IMAGE}
+COPY --from=fetch /opt/java /opt/java
+COPY --from=fetch /opt/gradle /opt/gradle
+COPY --from=fetch /opt/android-sdk /opt/android-sdk
+ENV JAVA_HOME=/opt/java \
+    ANDROID_HOME=/opt/android-sdk \
+    ANDROID_SDK_ROOT=/opt/android-sdk \
+    GRADLE_USER_HOME=/gradle-cache \
+    PATH=/opt/java/bin:/opt/gradle/bin:/opt/android-sdk/build-tools/36.0.0:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+RUN java -version 2>&1 | grep -q '21.0.13+9' \
+ && gradle --version --offline | grep -q 'Gradle 8.14.3' \
+ && aapt2 version
+WORKDIR /workspace

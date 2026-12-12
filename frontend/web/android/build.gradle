@@ -1,0 +1,32 @@
+// Build raiz do app Android do GarageMotor. Só executa no container do toolchain
+// (deploy/Dockerfile.android, tools/scripts/build-android.ps1); nunca no host.
+
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.13.0'
+        // Sem google-services: o app não usa push nem serviços do Google.
+    }
+}
+
+apply from: "variables.gradle"
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+// Build-tools fixado em todos os módulos (o padrão do AGP 8.13 é 35.0.0, que não está no toolchain).
+subprojects {
+    plugins.withId('com.android.application') { android { buildToolsVersion = rootProject.ext.buildToolsVersion } }
+    plugins.withId('com.android.library') { android { buildToolsVersion = rootProject.ext.buildToolsVersion } }
+}
+
+tasks.register('clean', Delete) {
+    delete rootProject.layout.buildDirectory
+}
