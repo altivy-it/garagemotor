@@ -10,7 +10,10 @@ param(
     [string]$Engine = 'podman',
     # Primeira resolução das dependências Maven: grava gradle/verification-metadata.xml (SHA-256).
     # Depois disso, toda resolução é conferida contra esse arquivo e falha em divergência.
-    [switch]$WriteVerificationMetadata
+    [switch]$WriteVerificationMetadata,
+    # Só para testes: CA pública (PEM) que o APK debug passa a aceitar, além das CAs do sistema, via
+    # app/src/debug (gerado, não versionado). O release nunca a recebe; a conferência abaixo verifica.
+    [string]$DebugTrustCa
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -19,6 +22,31 @@ Set-StrictMode -Version Latest
 Assert-RootlessEngine
 $androidDir = Join-Path $repositoryRoot 'frontend/web/android'
 $toolchainImage = Get-AndroidToolchainImage
+
+# Política de rede do debug: sem -DebugTrustCa, o debug usa a mesma do main (só CAs do sistema, e CA
+# de usuário via debug-overrides); com ela, acrescenta só aquela CA pública, nunca chave privada.
+$debugRes = Join-Path $androidDir 'app/src/debug/res'
+if (Test-Path -LiteralPath $debugRes) { Remove-Item -LiteralPath $debugRes -Recurse -Force }
+if ($DebugTrustCa) {
+    $caText = Get-Content -LiteralPath $DebugTrustCa -Raw
+    if ($caText -notmatch '-----BEGIN CERTIFICATE-----' -or $caText -match 'PRIVATE KEY') {
+        throw 'A CA de teste deve ser um certificado PEM público, sem chave privada.'
+    }
+    New-Item -ItemType Directory -Path (Join-Path $debugRes 'raw'), (Join-Path $debugRes 'xml') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $debugRes 'raw/garagemotor_test_ca.pem') -Value $caText -NoNewline
+    Set-Content -LiteralPath (Join-Path $debugRes 'xml/network_security_config.xml') -Value @'
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GERADO por tools/scripts/build-android.ps1 -DebugTrustCa, só no build debug de teste. Não versionar. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/garagemotor_test_ca" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
+'@
+}
 
 # keep-id: os arquivos gerados ficam com o usuário do host, inclusive os extraídos dos templates.
 $user = "$(& id -u):$(& id -g)"
@@ -78,6 +106,8 @@ check() { apk="$1"; debuggable="$2"
 }
 check app/build/outputs/apk/debug/app-debug.apk yes
 check app/build/outputs/apk/release/app-release-unsigned.apk no
+if aapt2 dump resources app/build/outputs/apk/release/app-release-unsigned.apk | grep -q garagemotor_test_ca; then
+  echo 'release: contém a CA de teste'; exit 1; fi
 test -f app/build/outputs/bundle/release/app-release.aab
 '@
 # Os .ps1 saem do Git com CRLF (.gitattributes); o sh do container exige LF.

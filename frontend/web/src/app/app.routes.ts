@@ -1,11 +1,18 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard } from './core/guards';
+import { authGuard, guestGuard, instanceGuard } from './core/guards';
 import { AuthComponent } from './features/auth/auth.component';
 import { GarageDetailComponent } from './features/garages/garage-detail.component';
 import { GarageListComponent } from './features/garages/garage-list.component';
+import { InstanceComponent } from './features/instance/instance.component';
 
 export const routes: Routes = [
   { path: '', component: AuthComponent, canActivate: [guestGuard], title: 'GarageMotor' },
+  {
+    path: 'instancia',
+    component: InstanceComponent,
+    canActivate: [instanceGuard],
+    title: 'Instância · GarageMotor',
+  },
   {
     path: 'conta',
     component: AuthComponent,

@@ -11,6 +11,7 @@ import {
   parseInstance,
   toApiError,
 } from './api-contract';
+import { InstanceTarget } from './instance';
 
 interface CsrfResponse {
   requestToken: string;
@@ -39,11 +40,17 @@ const publicMutations = ['/accounts', '/sessions', '/recovery-requests', '/recov
 @Injectable({ providedIn: 'root' })
 export class ApiClient {
   private readonly http = inject(HttpClient);
+  private readonly instance = inject(InstanceTarget);
   private csrfRequest: Promise<string> | null = null;
+  /** Na web a sessão é o cookie HttpOnly da própria origem; no app a credencial é só o bearer. */
+  private readonly withCredentials = !this.instance.native;
 
-  /** Identidade pública e compatibilidade; incompatibilidade ou resposta inválida lança ApiError. */
-  async getInstance(): Promise<Instance> {
-    const body = await this.send(this.http.get<unknown>(this.url('/instance')));
+  /**
+   * Identidade pública e compatibilidade; incompatibilidade ou resposta inválida lança ApiError.
+   * No app, `origin` (URL-base) permite conferir uma instância antes de selecioná-la.
+   */
+  async getInstance(origin?: string): Promise<Instance> {
+    const body = await this.send(this.http.get<unknown>(this.url('/instance', origin)));
     return assertCompatibleInstance(parseInstance(body));
   }
 
@@ -51,7 +58,7 @@ export class ApiClient {
     return this.send(
       this.http.get<T>(this.url(path), {
         headers: this.headers(options.bearerToken),
-        withCredentials: true,
+        withCredentials: this.withCredentials,
       }),
     );
   }
@@ -64,7 +71,9 @@ export class ApiClient {
     if (options.version !== undefined) {
       headers = headers.set('If-Match', ifMatchHeader(options.version));
     }
-    return this.send(this.http.post<T>(this.url(path), body, { headers, withCredentials: true }));
+    return this.send(
+      this.http.post<T>(this.url(path), body, { headers, withCredentials: this.withCredentials }),
+    );
   }
 
   /** Envio multipart (comprovantes): o navegador define o boundary; CSRF e Idempotency-Key como nas demais criações. */
@@ -73,7 +82,9 @@ export class ApiClient {
     if (options.idempotencyKey !== undefined) {
       headers = headers.set('Idempotency-Key', assertIdempotencyKey(options.idempotencyKey));
     }
-    return this.send(this.http.post<T>(this.url(path), body, { headers, withCredentials: true }));
+    return this.send(
+      this.http.post<T>(this.url(path), body, { headers, withCredentials: this.withCredentials }),
+    );
   }
 
   /** Download autenticado como Blob, sem URL pública: a sessão (cookie ou bearer) vai em cada pedido. */
@@ -82,7 +93,7 @@ export class ApiClient {
       return await firstValueFrom(
         this.http.get(this.url(path), {
           headers: this.headers(options.bearerToken),
-          withCredentials: true,
+          withCredentials: this.withCredentials,
           responseType: 'blob',
         }),
       );
@@ -101,7 +112,9 @@ export class ApiClient {
       'If-Match',
       ifMatchHeader(options.version),
     );
-    return this.send(this.http.put<T>(this.url(path), body, { headers, withCredentials: true }));
+    return this.send(
+      this.http.put<T>(this.url(path), body, { headers, withCredentials: this.withCredentials }),
+    );
   }
 
   async delete<T>(path: string, options: RequestOptions & { version?: number } = {}): Promise<T> {
@@ -109,7 +122,9 @@ export class ApiClient {
     if (options.version !== undefined) {
       headers = headers.set('If-Match', ifMatchHeader(options.version));
     }
-    return this.send(this.http.delete<T>(this.url(path), { headers, withCredentials: true }));
+    return this.send(
+      this.http.delete<T>(this.url(path), { headers, withCredentials: this.withCredentials }),
+    );
   }
 
   /** O token antiforgery é vinculado à identidade: descartar ao entrar ou sair. */
@@ -128,9 +143,18 @@ export class ApiClient {
     }
   }
 
-  private url(path: string): string {
+  private url(path: string, origin?: string): string {
     if (!path.startsWith('/') || path.includes('..') || path.includes('//') || path.includes('#')) {
       throw new TypeError('API path must be relative to /api/v1.');
+    }
+    if (this.instance.native) {
+      // App Android: sempre a instância HTTPS escolhida (ou a que está sendo conferida), nunca a origem local.
+      const base = origin ?? this.instance.origin();
+      if (base === null) {
+        throw new ApiError('network', 0);
+      }
+      // `base` é a URL-base normalizada (termina em `/`), com ou sem caminho-base.
+      return new URL(`${API_BASE_PATH}${path}`, base).toString();
     }
     const url = new URL(`${API_BASE_PATH}${path}`, document.baseURI);
     return `${url.pathname}${url.search}`;
@@ -159,7 +183,7 @@ export class ApiClient {
   private getCsrfToken(): Promise<string> {
     if (!this.csrfRequest) {
       this.csrfRequest = this.send(
-        this.http.get<CsrfResponse>(this.url('/csrf'), { withCredentials: true }),
+        this.http.get<CsrfResponse>(this.url('/csrf'), { withCredentials: this.withCredentials }),
       )
         .then((response) => response.requestToken)
         .catch((error: unknown) => {

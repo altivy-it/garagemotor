@@ -90,3 +90,34 @@ function Get-AndroidEmulatorImage {
     }
     return $tag
 }
+
+# Gateway compartilhado (stack altivy-identity), localizado por labels. Devolve o IPv4 na rede
+# identity-global e a CA pública ao lado do certificado servido, conferindo que o certificado encadeia
+# nela. A chave privada nunca é lida nem montada.
+function Get-SharedGateway {
+    $containers = @(& $Engine ps --filter 'label=com.docker.compose.project=altivy-identity' --filter 'label=com.docker.compose.service=gateway' --format '{{.Names}}' 2>$null | Where-Object { $_ })
+    if ($LASTEXITCODE -ne 0 -or $containers.Count -ne 1) { throw 'Gateway compartilhado não pôde ser identificado de forma única (a stack está no ar?).' }
+    $name = $containers[0]
+    $address = (& $Engine inspect --format '{{(index .NetworkSettings.Networks "identity-global").IPAddress}}' $name 2>$null)
+    $parsed = $null
+    if (-not [System.Net.IPAddress]::TryParse("$address".Trim(), [ref]$parsed) -or $parsed.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork) {
+        throw 'IPv4 do gateway na rede identity-global indisponível.'
+    }
+    $source = (& $Engine inspect --format '{{range .Mounts}}{{if eq .Destination "/etc/nginx/certs/tls.crt"}}{{.Source}}{{end}}{{end}}' $name 2>$null)
+    if ([string]::IsNullOrWhiteSpace("$source")) { throw 'Certificado público do gateway não identificado.' }
+    $certificate = [System.IO.Path]::GetFullPath("$source".Trim())
+    $ca = Join-Path ([System.IO.Path]::GetDirectoryName($certificate)) 'rootCA.pem'
+    if (-not (Test-Path -LiteralPath $ca -PathType Leaf)) { throw 'CA pública do gateway indisponível; nenhum bypass TLS permitido.' }
+    $leaf = [System.Security.Cryptography.X509Certificates.X509CertificateLoader]::LoadCertificateFromFile($certificate)
+    $root = [System.Security.Cryptography.X509Certificates.X509CertificateLoader]::LoadCertificateFromFile($ca)
+    $chain = [System.Security.Cryptography.X509Certificates.X509Chain]::new()
+    try {
+        $chain.ChainPolicy.TrustMode = [System.Security.Cryptography.X509Certificates.X509ChainTrustMode]::CustomRootTrust
+        $chain.ChainPolicy.RevocationMode = [System.Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+        [void]$chain.ChainPolicy.CustomTrustStore.Add($root)
+        if (-not $chain.Build($leaf)) { throw 'Certificado do gateway não encadeia na CA encontrada; nenhum bypass TLS permitido.' }
+    }
+    finally { $chain.Dispose(); $leaf.Dispose(); $root.Dispose() }
+    return [pscustomobject]@{ Ip = $parsed.ToString(); CaPath = $ca }
+}
+

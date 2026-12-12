@@ -102,3 +102,6 @@ app/src/main/res/xml/config.xml
 
 # Estado local do SDK no container (chave de debug gerada pelo AGP); nunca versionar.
 .android/
+
+# Política de rede do debug de teste, gerada por build-android.ps1 -DebugTrustCa.
+/app/src/debug/
